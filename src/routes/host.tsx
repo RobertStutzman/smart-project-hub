@@ -1015,7 +1015,7 @@ function HostPage() {
 
   return (
     <main
-      className="relative h-[100svh] min-h-0 w-full overflow-x-hidden overflow-y-auto text-white [@supports(height:100dvh)]:h-[100dvh]"
+      className="relative h-screen h-[100svh] min-h-0 w-full overflow-x-hidden overflow-y-auto text-white [@supports(height:100dvh)]:h-[100dvh]"
       style={{
         background:
           "radial-gradient(ellipse 90% 60% at 50% 30%, oklch(0.22 0.04 270 / 0.95), oklch(0.06 0.02 270) 80%)",
@@ -1263,7 +1263,7 @@ function HostPage() {
                   : "Waiting…"}
           </motion.button>
 
-          <div className="relative flex items-center justify-center">
+          <div className="flex flex-col items-center justify-center gap-1">
             <button
               onClick={openSettings}
               className="flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 py-1.5 text-[clamp(0.65rem,1.2vh,0.8rem)] font-semibold uppercase tracking-[0.2em] text-white/70 backdrop-blur transition hover:bg-white/10 hover:text-amber-200"
@@ -1282,7 +1282,7 @@ function HostPage() {
                     opacity: { duration: 0.4 },
                     x: { duration: 1.8, repeat: Infinity, ease: "easeInOut" },
                   }}
-                  className="pointer-events-none absolute left-full top-1/2 ml-2 flex -translate-y-1/2 items-center gap-1.5 max-sm:left-auto max-sm:right-full max-sm:ml-0 max-sm:mr-2"
+                  className="pointer-events-none flex max-w-full items-center justify-center gap-1.5"
                   style={{ filter: "drop-shadow(0 0 10px oklch(0.85 0.18 85 / 0.45))" }}
                 >
                   <svg
@@ -1290,7 +1290,7 @@ function HostPage() {
                     height="18"
                     viewBox="0 0 34 18"
                     fill="none"
-                    className="text-amber-300 max-sm:order-2 max-sm:rotate-180"
+                    className="order-2 rotate-90 text-amber-300"
                     aria-hidden
                   >
                     <path
@@ -1310,7 +1310,7 @@ function HostPage() {
                     />
                   </svg>
                   <span
-                    className="whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.25em] text-amber-200 max-sm:order-1"
+                    className="order-1 whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.2em] text-amber-200"
                   >
                     pick your categories!
                   </span>
