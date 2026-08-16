@@ -1015,7 +1015,7 @@ function HostPage() {
 
   return (
     <main
-      className="relative h-[100vh] w-full overflow-hidden text-white"
+      className="relative min-h-[100svh] w-full overflow-x-hidden overflow-y-auto text-white [height:100dvh]"
       style={{
         background:
           "radial-gradient(ellipse 90% 60% at 50% 30%, oklch(0.22 0.04 270 / 0.95), oklch(0.06 0.02 270) 80%)",
