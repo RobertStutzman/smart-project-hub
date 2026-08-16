@@ -1103,16 +1103,25 @@ function HostPage() {
           {joinUrl && (
             <div className="flex flex-col items-center gap-2">
               <div
-                className="inline-block rounded-xl bg-white p-[1vh] shadow-[0_0_40px_oklch(0.85_0.18_85/0.32)] ring-1 ring-white/20"
-                style={{ width: "clamp(120px, 22vh, 200px)", height: "clamp(120px, 22vh, 200px)" }}
+                className="inline-block shrink-0 rounded-xl bg-white p-[0.6vh] shadow-[0_0_40px_oklch(0.85_0.18_85/0.32)] ring-1 ring-white/20"
+                style={{ width: "clamp(160px, 30vh, 300px)", height: "clamp(160px, 30vh, 300px)" }}
               >
-                <QRCodeSVG value={joinUrl} size={256} level="M" includeMargin={false} style={{ width: "100%", height: "100%" }} />
+                <QRCodeSVG
+                  value={joinUrl}
+                  size={512}
+                  level="H"
+                  marginSize={4}
+                  bgColor="#ffffff"
+                  fgColor="#000000"
+                  style={{ width: "100%", height: "100%", display: "block" }}
+                />
               </div>
               <div className="font-mono text-[clamp(0.55rem,1.05vh,0.75rem)] tracking-wide text-white/55">
                 droptrivia.app/join
               </div>
             </div>
           )}
+
 
           {customPackTitle ? (
             <div className="text-[clamp(0.7rem,1.4vh,0.95rem)] text-white/80">
