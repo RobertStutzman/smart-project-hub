@@ -1040,10 +1040,10 @@ function HostPage() {
 
       {/* TV-safe wrapper: 3% inset on all sides for overscan + safe areas */}
       <div
-        className="relative flex h-full flex-col"
+        className="relative flex min-h-full flex-col"
         style={{
-          paddingTop: "calc(env(safe-area-inset-top, 0px) + 3vh)",
-          paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 3vh)",
+          paddingTop: "calc(env(safe-area-inset-top, 0px) + 2.5vh)",
+          paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 5vh)",
           paddingLeft: "calc(env(safe-area-inset-left, 0px) + 3vw)",
           paddingRight: "calc(env(safe-area-inset-right, 0px) + 3vw)",
         }}
