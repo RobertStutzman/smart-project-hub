@@ -1015,7 +1015,7 @@ function HostPage() {
 
   return (
     <main
-      className="relative h-[100vh] w-full overflow-hidden text-white"
+      className="relative min-h-[100svh] w-full overflow-x-hidden overflow-y-auto text-white [height:100dvh]"
       style={{
         background:
           "radial-gradient(ellipse 90% 60% at 50% 30%, oklch(0.22 0.04 270 / 0.95), oklch(0.06 0.02 270) 80%)",
@@ -1040,10 +1040,10 @@ function HostPage() {
 
       {/* TV-safe wrapper: 3% inset on all sides for overscan + safe areas */}
       <div
-        className="relative flex h-full flex-col"
+        className="relative flex min-h-full flex-col"
         style={{
-          paddingTop: "calc(env(safe-area-inset-top, 0px) + 3vh)",
-          paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 3vh)",
+          paddingTop: "calc(env(safe-area-inset-top, 0px) + 2.5vh)",
+          paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 5vh)",
           paddingLeft: "calc(env(safe-area-inset-left, 0px) + 3vw)",
           paddingRight: "calc(env(safe-area-inset-right, 0px) + 3vw)",
         }}
@@ -1090,15 +1090,16 @@ function HostPage() {
         )}
 
         {/* HERO — join + room code + QR (fills the middle, no scroll) */}
-        <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[1.2vh] overflow-hidden text-center">
+        <section className="flex min-h-0 flex-1 shrink-0 flex-col items-center justify-center gap-[1.2vh] text-center">
           <div className="text-[clamp(0.65rem,1.3vh,0.85rem)] font-bold uppercase tracking-[0.45em] text-amber-200/80">
             Game PIN
           </div>
 
 
-          <div className="bg-gradient-to-b from-amber-200 via-amber-300 to-amber-500 bg-clip-text font-mono text-[clamp(3rem,16vh,8rem)] font-black leading-none tracking-[0.12em] text-transparent drop-shadow-[0_8px_30px_rgba(251,191,36,0.35)]">
+          <div className="bg-gradient-to-b from-amber-200 via-amber-300 to-amber-500 bg-clip-text py-[0.6vh] font-mono text-[clamp(2.5rem,12vh,6rem)] font-black leading-[1.1] tracking-[0.12em] text-transparent drop-shadow-[0_8px_30px_rgba(251,191,36,0.35)]">
             {creating || !room ? "····" : room.roomCode}
           </div>
+
 
           {joinUrl && (
             <div className="flex flex-col items-center gap-2">
