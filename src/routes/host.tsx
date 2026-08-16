@@ -1015,7 +1015,7 @@ function HostPage() {
 
   return (
     <main
-      className="relative min-h-[100svh] w-full overflow-x-hidden overflow-y-auto text-white [height:100dvh]"
+      className="relative h-[100svh] min-h-0 w-full overflow-x-hidden overflow-y-auto text-white [@supports(height:100dvh)]:h-[100dvh]"
       style={{
         background:
           "radial-gradient(ellipse 90% 60% at 50% 30%, oklch(0.22 0.04 270 / 0.95), oklch(0.06 0.02 270) 80%)",
@@ -1042,8 +1042,8 @@ function HostPage() {
       <div
         className="relative flex min-h-full flex-col"
         style={{
-          paddingTop: "calc(env(safe-area-inset-top, 0px) + 2.5vh)",
-          paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 5vh)",
+          paddingTop: "calc(env(safe-area-inset-top, 0px) + clamp(12px, 2vh, 24px))",
+          paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + clamp(48px, 8vh, 96px))",
           paddingLeft: "calc(env(safe-area-inset-left, 0px) + 3vw)",
           paddingRight: "calc(env(safe-area-inset-right, 0px) + 3vw)",
         }}
@@ -1090,13 +1090,13 @@ function HostPage() {
         )}
 
         {/* HERO — join + room code + QR (fills the middle, no scroll) */}
-        <section className="flex min-h-0 flex-1 shrink-0 flex-col items-center justify-center gap-[1.2vh] text-center">
+        <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[clamp(4px,0.8vh,10px)] text-center">
           <div className="text-[clamp(0.65rem,1.3vh,0.85rem)] font-bold uppercase tracking-[0.45em] text-amber-200/80">
             Game PIN
           </div>
 
 
-          <div className="bg-gradient-to-b from-amber-200 via-amber-300 to-amber-500 bg-clip-text py-[0.6vh] font-mono text-[clamp(2.5rem,12vh,6rem)] font-black leading-[1.1] tracking-[0.12em] text-transparent drop-shadow-[0_8px_30px_rgba(251,191,36,0.35)]">
+          <div className="bg-gradient-to-b from-amber-200 via-amber-300 to-amber-500 bg-clip-text py-[0.3vh] font-mono text-[clamp(2.25rem,8vh,5rem)] font-black leading-none tracking-[0.12em] text-transparent drop-shadow-[0_8px_30px_rgba(251,191,36,0.35)]">
             {creating || !room ? "····" : room.roomCode}
           </div>
 
@@ -1105,7 +1105,7 @@ function HostPage() {
             <div className="flex flex-col items-center gap-2">
               <div
                 className="inline-block shrink-0 rounded-xl bg-white p-[0.6vh] shadow-[0_0_40px_oklch(0.85_0.18_85/0.32)] ring-1 ring-white/20"
-                style={{ width: "clamp(160px, 30vh, 300px)", height: "clamp(160px, 30vh, 300px)" }}
+                style={{ width: "clamp(150px, 22vh, 240px)", height: "clamp(150px, 22vh, 240px)" }}
               >
                 <QRCodeSVG
                   value={joinUrl}
@@ -1137,7 +1137,7 @@ function HostPage() {
         </section>
 
         {/* PLAYER ROW */}
-        <section className="flex flex-none flex-col items-center gap-[1.5vh]">
+        <section className="flex flex-none flex-col items-center gap-[clamp(6px,1vh,12px)]">
           <div className="flex items-center gap-4 text-[clamp(0.65rem,1.3vh,0.85rem)] font-bold uppercase tracking-[0.35em] text-white/60">
             <span className="flex items-center gap-2">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
@@ -1189,7 +1189,7 @@ function HostPage() {
 
           {/* Content rating — REQUIRED per game so adult content can never
               leak into a fresh session that inherited a stale flag. */}
-          <div className="flex flex-col items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
+          <div className="flex flex-col items-center gap-1.5 rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2">
             <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.25em] text-white/60">
               <span>Content Rating</span>
               {rating === null && livePlayers.length > 0 && (
@@ -1219,7 +1219,7 @@ function HostPage() {
                         setContentRating(opt.id);
                       }
                     }}
-                    className={`flex min-w-[92px] flex-col items-center gap-0.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                    className={`flex min-w-[88px] flex-col items-center gap-0.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
                       active
                         ? isMA
                           ? "border-rose-400/70 bg-rose-500/20 text-rose-100 shadow-[0_0_20px_oklch(0.65_0.2_15/0.4)]"
@@ -1321,15 +1321,19 @@ function HostPage() {
 
 
 
-          <LobbyTipCarousel />
+          <div className="[@media(max-height:900px)]:hidden">
+            <LobbyTipCarousel />
+          </div>
 
           {!customPackTitle && (
-            <CustomCodeEntry
-              onSubmit={(code) => {
-                if (!code) return;
-                navigate({ to: "/host", search: { code } });
-              }}
-            />
+            <div className="[@media(max-height:900px)]:hidden">
+              <CustomCodeEntry
+                onSubmit={(code) => {
+                  if (!code) return;
+                  navigate({ to: "/host", search: { code } });
+                }}
+              />
+            </div>
           )}
         </section>
       </div>
