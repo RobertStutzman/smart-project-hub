@@ -259,6 +259,7 @@ function AdminPage() {
             </Link>
             <Link
               to="/host"
+              search={{ code: undefined }}
               className="rounded-full border border-border px-4 py-2 text-sm hover:bg-card/60"
             >
               Host view

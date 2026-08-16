@@ -111,6 +111,7 @@ function LandingPage() {
         <div className="mt-10 flex w-full flex-col gap-3 sm:flex-row sm:justify-center">
           <Link
             to="/host"
+            search={{ code: undefined }}
             onClick={() => {
               // Pre-arm seamless ambience under this user gesture; /host swaps
               // to the louder crowd bed without carrying duplicate loops over.
