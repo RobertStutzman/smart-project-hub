@@ -43,6 +43,7 @@ function CustomLanding() {
             </Link>
             <Link
               to="/host"
+              search={{ code: undefined }}
               className="inline-block rounded-full border border-white/20 px-7 py-3 text-base font-bold text-white/80 transition hover:bg-white/10"
             >
               Have a Code?

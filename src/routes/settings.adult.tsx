@@ -131,7 +131,7 @@ function AdultSettingsPage() {
               />
               <span className="text-xs text-foreground">
                 I agree to the{" "}
-                <Link to="/terms" className="underline">Terms of Service</Link> and accept full responsibility for who
+                <Link to="/legal/terms" className="underline">Terms of Service</Link> and accept full responsibility for who
                 hears this content. I understand Adult Mode will auto-disable when this tab closes or the game ends.
               </span>
             </label>
