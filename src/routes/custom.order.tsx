@@ -78,7 +78,7 @@ function OrderForm() {
           <div className="text-6xl">🎉</div>
           <h1 className="mt-6 text-4xl font-black">Order received!</h1>
           <p className="mt-4 text-white/70">
-            We&apos;ll email a quote and your custom code to <strong>{customerEmail}</strong> within 24-48 hours.
+            We&apos;ll review your request and contact you at <strong>{customerEmail}</strong> about pricing and delivery.
           </p>
           <p className="mt-2 text-xs text-white/40">Order ID: {orderId}</p>
           <Link to="/" className="mt-8 inline-block rounded-full border border-white/20 px-6 py-2 text-sm font-bold text-white/80 hover:bg-white/10">
@@ -187,7 +187,7 @@ function OrderForm() {
             {submitting ? "Sending…" : "Submit Order"}
           </button>
           <p className="text-center text-xs text-white/40">
-            No payment yet — we&apos;ll email you a quote within 24-48 hours.
+            Submitting this request does not charge you.
           </p>
         </form>
       </div>

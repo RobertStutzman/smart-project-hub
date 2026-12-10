@@ -1,5 +1,5 @@
-const KEY = "btd:player";
-const HOST_KEY = "btd:host";
+const KEY = "btd:player:v2";
+const HOST_KEY = "btd:host:v2";
 
 export type PlayerSession = {
   sessionId: string;
@@ -13,10 +13,12 @@ export type HostSession = {
 };
 
 function uuid() {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+  if (typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }
-  return Math.random().toString(36).slice(2) + Date.now().toString(36);
+  return Array.from(crypto.getRandomValues(new Uint8Array(24)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
 }
 
 // Keeps client-side navigation working when embedded/private browsers deny storage.

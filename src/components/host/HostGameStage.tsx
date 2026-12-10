@@ -1,3 +1,5 @@
+import { toast } from "sonner";
+import { readHostGamePlayers } from "@/lib/rooms.functions";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
@@ -145,6 +147,7 @@ export function HostGameStage({ room }: Props) {
   const droppedRef = useRef<Set<number>>(new Set());
   const dropSfxTimersRef = useRef<number[]>([]);
   const endedRef = useRef(false);
+  const scoringRetryAt = useRef(0);
   const announcedJoinsRef = useRef<Set<string>>(new Set());
   const [recapDoneForRound, setRecapDoneForRound] = useState<number>(-1);
   const leaderboardAutoAdvanceRef = useRef<string>("");
@@ -233,8 +236,8 @@ export function HostGameStage({ room }: Props) {
           import("@/lib/announcer.functions"),
           import("@/lib/elf-voice"),
         ]);
-        setActiveRoomId(room.id);
-        setLiveRoomId(room.id);
+        setActiveRoomId(room.id, room.hostSessionId);
+        setLiveRoomId(room.id, room.hostSessionId);
         resetLiveCap(room.id);
         const res = await getPersonaCacheMap();
         if (!cancelled && res?.map) initPersonaCache(res.map);
@@ -262,13 +265,7 @@ export function HostGameStage({ room }: Props) {
         .eq("id", room.id)
         .maybeSingle();
       if (!cancelled && r) setState(r as RoomState);
-      const { data: ps } = await supabase
-        .from("players")
-        .select(
-          "id, session_id, nickname, score, avatar_url, current_answer, current_answer_locked_at, current_round_score, current_round_fastest, streak_count, is_audience, final_wager, final_answer, final_locked_at, best_streak, fastest_count, correct_count, wrong_count, comeback_bonus, funny_sound_id",
-        )
-        .eq("room_id", room.id)
-        .order("created_at", { ascending: true });
+      const ps = await readHostGamePlayers({ data: { roomId: room.id, hostSessionId: room.hostSessionId } });
       if (!cancelled && ps) {
         // Mark pre-existing players as already-announced so the host page
         // doesn't honk for every player on a refresh / mid-game open.
@@ -279,7 +276,8 @@ export function HostGameStage({ room }: Props) {
         setPlayers(ps as Player[]);
       }
     };
-    void load();
+    const refresh = () => { void load().catch(() => {}); };
+    refresh();
 
     const channel = supabase
       .channel(`host-game-${room.id}`)
@@ -293,9 +291,9 @@ export function HostGameStage({ room }: Props) {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "players", filter: `room_id=eq.${room.id}` },
-        () => void load(),
+        refresh,
       )
-      .subscribe();
+      .subscribe((status) => { if (status === "SUBSCRIBED") refresh(); });
 
     // 250ms is enough granularity for timer/drop orchestration and avoids
     // re-rendering this large component 10x/sec.
@@ -312,6 +310,7 @@ export function HostGameStage({ room }: Props) {
   useEffect(() => {
     droppedRef.current = new Set();
     endedRef.current = false;
+    scoringRetryAt.current = 0;
     for (const t of dropSfxTimersRef.current) window.clearTimeout(t);
     dropSfxTimersRef.current = [];
   }, [state?.question_started_at]);
@@ -555,18 +554,24 @@ export function HostGameStage({ room }: Props) {
     const finalHoldDone = allDropsScheduled && elapsedSinceLastDropMs >= FINAL_HOLD_MS;
     const livePlayers = players.filter((p) => !p.is_audience);
 
-    if ((remainingS <= 0 || finalHoldDone) && !endedRef.current) {
+    if ((remainingS <= 0 || finalHoldDone) && !endedRef.current && now >= scoringRetryAt.current) {
       endedRef.current = true;
       endQuestionFn({
         data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId },
       })
-        .then(() => {
+        .then((result) => {
+          if (!result.ok && !result.alreadyScored) throw new Error("Scoring did not finish");
+          toast.dismiss("game-scoring");
           const correct = livePlayers.some(
             (p) => p.current_answer === state.current_correct_index,
           );
           playEvent(correct ? "correct" : "wrong");
         })
-        .catch(() => {});
+        .catch(() => {
+          scoringRetryAt.current = Date.now() + 2500;
+          endedRef.current = false;
+          toast.error("Could not save scores. Retrying…", { id: "game-scoring" });
+        });
     }
   }, [state, now, players, dropWrongFn, endQuestionFn, room.roomCode, room.hostSessionId]);
 
@@ -1190,16 +1195,23 @@ export function HostGameStage({ room }: Props) {
     if (phase === "final_wager") {
       const allLocked = liveCount > 0 && finalLockedCount >= liveCount;
       const key = `wager-${stateId}`;
+      let cancelled = false;
+      let timer: number;
       const fire = () => {
         if (finalAdvancedRef.current === key) return;
         finalAdvancedRef.current = key;
         startFinalQuestionFn({
           data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId },
-        }).catch(() => {});
+        }).then(() => toast.dismiss("game-scoring")).catch(() => {
+          if (cancelled) return;
+          finalAdvancedRef.current = "";
+          toast.error("Could not start the final question. Retrying…", { id: "game-scoring" });
+          timer = window.setTimeout(fire, 2500);
+        });
       };
       const delay = allLocked ? 1500 : 30000;
-      const id = window.setTimeout(fire, delay);
-      return () => window.clearTimeout(id);
+      timer = window.setTimeout(fire, delay);
+      return () => { cancelled = true; window.clearTimeout(timer); };
     }
 
     // Reveal → end after the "Did you know?" explanation actually finishes
@@ -1315,12 +1327,19 @@ export function HostGameStage({ room }: Props) {
       const remainingMs = state.question_duration_ms - (now - startMs);
       if (remainingMs <= 0) {
         const key = `score-${state.question_started_at}`;
-        if (finalAdvancedRef.current === key) return;
+        if (finalAdvancedRef.current === key || now < scoringRetryAt.current) return;
         finalAdvancedRef.current = key;
         play("whoosh");
         scoreFinalRoundFn({
           data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId },
-        }).catch(() => {});
+        }).then((result) => {
+          if (!result.ok && !result.alreadyScored) throw new Error("Scoring did not finish");
+          toast.dismiss("game-scoring");
+        }).catch(() => {
+          scoringRetryAt.current = Date.now() + 2500;
+          finalAdvancedRef.current = "";
+          toast.error("Could not save final scores. Retrying…", { id: "game-scoring" });
+        });
       }
     }
 
@@ -1335,12 +1354,19 @@ export function HostGameStage({ room }: Props) {
         cohortPlayers.every((p) => p.current_answer_locked_at !== null);
       if (remainingMs <= 0 || allLocked) {
         const key = `sd-${state.question_started_at}`;
-        if (finalAdvancedRef.current === key) return;
+        if (finalAdvancedRef.current === key || now < scoringRetryAt.current) return;
         finalAdvancedRef.current = key;
         play("whoosh");
         resolveSuddenDeathFn({
           data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId },
-        }).catch(() => {});
+        }).then((result) => {
+          if (!result.ok && result.reason !== "wrong-phase") throw new Error("Scoring did not finish");
+          toast.dismiss("game-scoring");
+        }).catch(() => {
+          scoringRetryAt.current = Date.now() + 2500;
+          finalAdvancedRef.current = "";
+          toast.error("Could not save the tiebreaker. Retrying…", { id: "game-scoring" });
+        });
       }
     }
   }, [state, now, players, scoreFinalRoundFn, resolveSuddenDeathFn, room.roomCode, room.hostSessionId]);

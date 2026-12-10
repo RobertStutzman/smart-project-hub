@@ -763,6 +763,25 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      create_custom_game_room: {
+        Args: { p_pack_id: string; p_code: string; p_host_key: string }
+        Returns: Json
+      }
+      reserve_game_tts: {
+        Args: { p_room_id: string; p_host_key: string; p_room_limit: number; p_daily_limit: number }
+        Returns: boolean
+      }
+      settle_endgame: {
+        Args: {
+          p_room_id: string
+          p_phase: string
+          p_started_at: string
+          p_correct_index: number
+          p_players: Json
+          p_remaining: string[]
+        }
+        Returns: boolean
+      }
       commit_question_result: {
         Args: {
           p_room_id: string

@@ -31,6 +31,7 @@ type Mode = "smart" | "random" | "wrong";
 type BotState = "joining" | "lobby" | "thinking" | "locked" | "reveal" | "error";
 
 type Bot = {
+  playerId?: string;
   key: string;
   name: string;
   sessionId: string;
@@ -99,8 +100,8 @@ function DevPage() {
       const bot: Bot = { key, name, sessionId, state: "joining", pick: null, score: 0 };
       setBots((prev) => [...prev, bot]);
       try {
-        await joinFn({ data: { roomCode, nickname: name, sessionId } });
-        updateBot(key, { state: "lobby" });
+        const result = await joinFn({ data: { roomCode, nickname: name, sessionId } });
+        updateBot(key, { state: "lobby", playerId: result.playerId });
       } catch (e) {
         updateBot(key, { state: "error", error: (e as Error).message });
       }
@@ -201,17 +202,17 @@ function DevPage() {
 
     // Poll scores
     const scoreInterval = setInterval(async () => {
-      const ids = botsRef.current.map((b) => b.sessionId);
+      const ids = botsRef.current.flatMap((b) => b.playerId ? [b.playerId] : []);
       if (ids.length === 0) return;
       const { data } = await supabase
         .from("players")
-        .select("session_id, score")
+        .select("id, score")
         .eq("room_id", roomId)
-        .in("session_id", ids);
+        .in("id", ids);
       if (!data) return;
-      const map = new Map(data.map((p) => [p.session_id, p.score]));
+      const map = new Map(data.map((p) => [p.id, p.score]));
       setBots((prev) =>
-        prev.map((b) => ({ ...b, score: map.get(b.sessionId) ?? b.score })),
+        prev.map((b) => ({ ...b, score: map.get(b.playerId ?? "") ?? b.score })),
       );
     }, 2000);
 

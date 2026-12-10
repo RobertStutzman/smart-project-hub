@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoom, joinRoom } from "./rooms.functions";
-import { endQuestion, lockAnswer } from "./game.functions";
+import { endQuestion, lockAnswer, scoreFinalRound, startFinalQuestion } from "./game.functions";
 
 const { database } = vi.hoisted(() => ({
   database: { from: vi.fn(), rpc: vi.fn() },
@@ -152,5 +152,45 @@ describe("trivia server flow with an isolated database fixture", () => {
       }),
     );
     await expect(lockAnswer({ data: { ...players, answerIndex: 0 } })).rejects.toThrow("Time's up");
+  });
+});
+
+describe("release regressions", () => {
+  it("retries final scoring after the atomic write fails", async () => {
+    const startedAt = new Date().toISOString();
+    const room = { id: "room", phase: "final_question", question_started_at: startedAt };
+    const player = { id: "player", score: 100, final_wager: 25, final_answer: 2 };
+
+    for (const result of [{ data: null, error: { message: "write failed" } }, ok(true)]) {
+      query(ok(room));
+      query(ok({ correct_index: 2 }));
+      query(ok([player]));
+      database.rpc.mockResolvedValueOnce(result);
+      if (result.error) await expect(scoreFinalRound({ data: host })).rejects.toThrow("write failed");
+      else await expect(scoreFinalRound({ data: host })).resolves.toEqual({ ok: true });
+    }
+
+    expect(database.rpc).toHaveBeenCalledTimes(2);
+    expect(database.rpc).toHaveBeenLastCalledWith("settle_endgame", expect.objectContaining({
+      p_started_at: startedAt,
+      p_players: [expect.objectContaining({ id: "player", score: 125 })],
+    }));
+  });
+
+  it("reports a final timer database error", async () => {
+    query(ok({ id: "room", phase: "final_wager" }));
+    query({ data: null, error: { message: "write failed" } });
+    await expect(startFinalQuestion({ data: host })).rejects.toThrow("Could not start");
+  });
+
+  it("redeems a custom pack and creates the room through one operation", async () => {
+    query(ok({ id: "pack", title: "Party", is_active: true, single_use: true }));
+    database.rpc.mockResolvedValueOnce(ok({ id: "custom-room", room_code: "PART" }));
+    await expect(createRoom({ data: { hostSessionId, customPackCode: "PARTY" } }))
+      .resolves.toMatchObject({ id: "custom-room", customPack: { title: "Party" } });
+    expect(database.from).toHaveBeenCalledTimes(1);
+    expect(database.rpc).toHaveBeenCalledWith("create_custom_game_room", expect.objectContaining({
+      p_pack_id: "pack", p_host_key: expect.stringMatching(/^[a-f0-9]{64}$/),
+    }));
   });
 });

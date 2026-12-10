@@ -1,3 +1,4 @@
+import { hostSessionKey, playerSessionKey } from "./game-access.server";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -73,7 +74,7 @@ export const createRoom = createServerFn({ method: "POST" })
       const { data: existing } = await supabaseAdmin
         .from("rooms")
         .select("id, room_code")
-        .eq("host_session_id", data.hostSessionId)
+        .eq("host_session_id", hostSessionKey(data.hostSessionId))
         .neq("status", "ended")
         .order("created_at", { ascending: false })
         .limit(1)
@@ -90,40 +91,16 @@ export const createRoom = createServerFn({ method: "POST" })
     // Try up to 5 times to avoid rare code collisions
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = generateRoomCode();
-      const insertPayload: {
-        room_code: string;
-        host_session_id: string;
-        status: string;
-        custom_pack_id?: string;
-        enabled_categories?: string[];
-        difficulty_mode?: string | null;
-        current_category?: string;
-      } = {
-        room_code: code,
-        host_session_id: data.hostSessionId,
-        status: customPack ? "playing" : "lobby",
-      };
-      if (customPack) {
-        insertPayload.custom_pack_id = customPack.id;
-        insertPayload.enabled_categories = [customPack.category_tag];
-        insertPayload.difficulty_mode = null;
-        insertPayload.current_category = customPack.title;
-      }
-      const { data: row, error } = await supabaseAdmin
-        .from("rooms")
-        .insert(insertPayload)
-        .select("id, room_code")
-        .single();
+      const hostKey = hostSessionKey(data.hostSessionId);
+      const { data: created, error } = customPack
+        ? await supabaseAdmin.rpc("create_custom_game_room", {
+            p_pack_id: customPack.id, p_code: code, p_host_key: hostKey,
+          })
+        : await supabaseAdmin.from("rooms")
+            .insert({ room_code: code, host_session_id: hostKey, status: "lobby" })
+            .select("id, room_code").single();
+      const row = created as { id: string; room_code: string } | null;
       if (!error && row) {
-        if (customPack) {
-          // Mark single-use pack as used so a second code attempt fails.
-          await supabaseAdmin
-            .from("custom_packs")
-            .update({ used_at: new Date().toISOString() })
-            .eq("id", customPack.id)
-            .is("used_at", null)
-            .eq("single_use", true);
-        }
         return {
           id: row.id,
           roomCode: row.room_code,
@@ -131,7 +108,7 @@ export const createRoom = createServerFn({ method: "POST" })
           customPack: customPack ? { title: customPack.title } : null,
         };
       }
-      if (error && !error.message.toLowerCase().includes("duplicate")) {
+      if (error && error.code !== "23505") {
         throw new Error(error.message);
       }
     }
@@ -160,7 +137,7 @@ export const joinRoom = createServerFn({ method: "POST" })
       .from("players")
       .select("id, score, streak_count, funny_sound_id")
       .eq("room_id", room.id)
-      .eq("session_id", data.sessionId)
+      .eq("session_id", playerSessionKey(data.sessionId))
       .maybeSingle();
 
     if (playerReadError) throw new Error("Could not check your player session. Try again.");
@@ -208,7 +185,7 @@ export const joinRoom = createServerFn({ method: "POST" })
       .insert({
         room_id: room.id,
         nickname: data.nickname,
-        session_id: data.sessionId,
+        session_id: playerSessionKey(data.sessionId),
         team,
         funny_sound_id: funnySoundId,
       })
@@ -232,7 +209,7 @@ export const toggleTeamMode = createServerFn({ method: "POST" })
       .from("rooms")
       .select("id")
       .eq("room_code", data.roomCode)
-      .eq("host_session_id", data.hostSessionId)
+      .eq("host_session_id", hostSessionKey(data.hostSessionId))
       .maybeSingle();
     if (!room) throw new Error("Room not found");
 
@@ -321,7 +298,7 @@ export const heartbeatPlayer = createServerFn({ method: "POST" })
       .from("players")
       .update({ last_seen_at: new Date(serverTimeMs).toISOString() })
       .eq("room_id", room.id)
-      .eq("session_id", data.sessionId);
+      .eq("session_id", playerSessionKey(data.sessionId));
     return { ok: !error, serverTimeMs: error ? null : serverTimeMs };
   });
 
@@ -340,7 +317,7 @@ export const heartbeatHost = createServerFn({ method: "POST" })
         is_paused: false,
       })
       .eq("room_code", data.roomCode)
-      .eq("host_session_id", data.hostSessionId);
+      .eq("host_session_id", hostSessionKey(data.hostSessionId));
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -357,7 +334,7 @@ export const pauseRoom = createServerFn({ method: "POST" })
       .from("rooms")
       .update({ is_paused: true })
       .eq("room_code", data.roomCode)
-      .eq("host_session_id", data.hostSessionId);
+      .eq("host_session_id", hostSessionKey(data.hostSessionId));
     return { ok: true };
   });
 
@@ -373,7 +350,7 @@ export const endRoom = createServerFn({ method: "POST" })
       .from("rooms")
       .update({ status: "ended", phase: "ended" })
       .eq("room_code", data.roomCode)
-      .eq("host_session_id", data.hostSessionId);
+      .eq("host_session_id", hostSessionKey(data.hostSessionId));
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -396,7 +373,7 @@ export const setCategory = createServerFn({ method: "POST" })
         tts_cap_started_at: new Date().toISOString(),
       })
       .eq("room_code", data.roomCode)
-      .eq("host_session_id", data.hostSessionId);
+      .eq("host_session_id", hostSessionKey(data.hostSessionId));
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -425,7 +402,7 @@ export const setRoomConfig = createServerFn({ method: "POST" })
       .from("rooms")
       .update(patch)
       .eq("room_code", data.roomCode)
-      .eq("host_session_id", data.hostSessionId);
+      .eq("host_session_id", hostSessionKey(data.hostSessionId));
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -449,7 +426,7 @@ export const updatePlayerAvatar = createServerFn({ method: "POST" })
       .from("players")
       .update({ avatar_url: data.avatarUrl })
       .eq("room_id", room.id)
-      .eq("session_id", data.sessionId);
+      .eq("session_id", playerSessionKey(data.sessionId));
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -473,7 +450,7 @@ export const setAudienceMode = createServerFn({ method: "POST" })
       .from("players")
       .update({ is_audience: data.isAudience })
       .eq("room_id", room.id)
-      .eq("session_id", data.sessionId);
+      .eq("session_id", playerSessionKey(data.sessionId));
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -507,7 +484,7 @@ export const setEnabledCategories = createServerFn({ method: "POST" })
       .from("rooms")
       .update({ enabled_categories: value })
       .eq("room_code", data.roomCode)
-      .eq("host_session_id", data.hostSessionId);
+      .eq("host_session_id", hostSessionKey(data.hostSessionId));
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -526,7 +503,7 @@ export const setDifficultyMode = createServerFn({ method: "POST" })
       .from("rooms")
       .update({ difficulty_mode: data.mode })
       .eq("room_code", data.roomCode)
-      .eq("host_session_id", data.hostSessionId);
+      .eq("host_session_id", hostSessionKey(data.hostSessionId));
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -546,9 +523,30 @@ export const setRoomContentRating = createServerFn({ method: "POST" })
       .from("rooms")
       .update({ content_rating: data.rating })
       .eq("room_code", data.roomCode)
-      .eq("host_session_id", data.hostSessionId);
+      .eq("host_session_id", hostSessionKey(data.hostSessionId));
     if (error) throw new Error(error.message);
     return { ok: true };
   });
 
 
+
+export const readPlayerGameState = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ roomId: z.string().uuid(), sessionId: z.string().min(8).max(128) }).parse)
+  .handler(async ({ data }) => {
+    const { data: player, error } = await supabaseAdmin.from("players").select("*")
+      .eq("room_id", data.roomId).eq("session_id", playerSessionKey(data.sessionId)).maybeSingle();
+    if (error) throw new Error("Could not load your player state.");
+    return player;
+  });
+
+export const readHostGamePlayers = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ roomId: z.string().uuid(), hostSessionId: z.string().min(8).max(128) }).parse)
+  .handler(async ({ data }) => {
+    const { data: room, error: roomError } = await supabaseAdmin.from("rooms").select("id")
+      .eq("id", data.roomId).eq("host_session_id", hostSessionKey(data.hostSessionId)).maybeSingle();
+    if (roomError || !room) throw new Error("Could not verify the host session.");
+    const { data: players, error } = await supabaseAdmin.from("players").select("*")
+      .eq("room_id", room.id).order("created_at", { ascending: true });
+    if (error) throw new Error("Could not load the players.");
+    return players;
+  });

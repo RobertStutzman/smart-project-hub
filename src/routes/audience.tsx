@@ -61,6 +61,7 @@ function AudiencePage() {
   }, [joined, code]);
 
   // Persist tally
+  const [audienceId, setAudienceId] = useState("");
   const [audienceCount, setAudienceCount] = useState<number>(0);
 
   useEffect(() => {
@@ -91,7 +92,8 @@ function AudiencePage() {
     setError(null);
     try {
       const sid = getOrCreateSessionId();
-      await joinFn({ data: { roomCode: code, nickname: nickname.trim(), sessionId: sid } });
+      const player = await joinFn({ data: { roomCode: code, nickname: nickname.trim(), sessionId: sid } });
+      setAudienceId(player.playerId);
       await setAudienceFn({ data: { roomCode: code, sessionId: sid, isAudience: true } });
       savePlayerSession({ sessionId: sid, roomCode: code, nickname: nickname.trim() });
       setJoined(true);
@@ -104,11 +106,10 @@ function AudiencePage() {
 
   async function sendReaction(sfx: string) {
     try {
-      const sid = getOrCreateSessionId();
       await sfxChannelRef.current?.send({
         type: "broadcast",
         event: "sfx",
-        payload: { sfx, nickname: nickname.trim(), sessionId: sid },
+        payload: { sfx, nickname: nickname.trim(), sessionId: audienceId },
       });
     } catch {}
   }

@@ -18,8 +18,10 @@ const urlCacheAdultFemale = new Map<string, string>();
 // Active game room (set by HostGameStage). Threaded to the server so the
 // per-game ElevenLabs call cap can charge the right room.
 let activeRoomId: string | null = null;
-export function setActiveRoomId(roomId: string | null) {
+let activeHostSessionId: string | undefined;
+export function setActiveRoomId(roomId: string | null, hostSessionId?: string) {
   activeRoomId = roomId;
+  activeHostSessionId = hostSessionId;
 }
 
 export function initPersonaCache(map: Record<string, string>) {
@@ -152,7 +154,7 @@ async function fetchAudio(
   }
   try {
     const res = await speakPersonaLine({
-      data: { text, preset, voice, roomId: activeRoomId ?? undefined },
+      data: { text, preset, voice, roomId: activeRoomId ?? undefined, hostSessionId: activeHostSessionId },
     });
     if (res && "skipped" in res && res.skipped) return { kind: "skipped" };
     if (res && "audioUrl" in res && res.audioUrl) {

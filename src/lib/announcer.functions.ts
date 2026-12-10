@@ -1,3 +1,4 @@
+import { hostSessionKey } from "./game-access.server";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -748,6 +749,7 @@ export const speakPersonaLine = createServerFn({ method: "POST" })
       preset: z.enum(["hype", "calm"]).optional(),
       voice: z.enum(["standard", "adult", "adult_female"]).optional(),
       roomId: z.string().uuid().optional(),
+      hostSessionId: z.string().min(8).max(128).optional(),
     }).parse,
   )
   .handler(async ({ data }) => {
@@ -784,24 +786,18 @@ export const speakPersonaLine = createServerFn({ method: "POST" })
       }
     }
 
-    // 2. Cache miss — check per-game cap before generating
-    if (data.roomId) {
-      const { data: room } = await supabaseAdmin
-        .from("rooms")
-        .select("tts_calls_count")
-        .eq("id", data.roomId)
-        .maybeSingle();
-      const cap = getTtsCap();
-      const count = room?.tts_calls_count ?? 0;
-      if (count >= cap) {
-        void logTtsCall({ room_id: roomId, preset, text_hash: hash, char_count: charCount, outcome: "cap_skipped" });
-        return { skipped: true as const, reason: "cap" as const, count, cap };
-      }
-      // Reserve a slot up front so concurrent calls don't all squeak through
-      await supabaseAdmin
-        .from("rooms")
-        .update({ tts_calls_count: count + 1 })
-        .eq("id", data.roomId);
+    if (!data.roomId || !data.hostSessionId) {
+      return { skipped: true as const, reason: "authorization" as const };
+    }
+    const cap = getTtsCap();
+    const { data: reserved, error: reserveError } = await supabaseAdmin.rpc("reserve_game_tts", {
+      p_room_id: data.roomId,
+      p_host_key: hostSessionKey(data.hostSessionId),
+      p_room_limit: cap,
+      p_daily_limit: 250,
+    });
+    if (reserveError || !reserved) {
+      return { skipped: true as const, reason: "cap" as const, cap };
     }
 
     // 3. Generate via ElevenLabs

@@ -1,3 +1,4 @@
+import { hostSessionKey, playerSessionKey } from "./game-access.server";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -59,7 +60,7 @@ async function getRoomByHost(roomCode: string, hostSessionId: string) {
     .from("rooms")
     .select("*")
     .eq("room_code", roomCode)
-    .eq("host_session_id", hostSessionId)
+    .eq("host_session_id", hostSessionKey(hostSessionId))
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new Error("Room not found or not yours");
@@ -69,18 +70,13 @@ async function getRoomByHost(roomCode: string, hostSessionId: string) {
 // Read the secret correct-answer index for a room. Lives in a server-only
 // table so anonymous clients can't poll it during the question phase.
 async function getSecretCorrectIndex(roomId: string): Promise<number | null> {
-  const { data } = await supabaseAdmin
+  const { data, error } = await supabaseAdmin
     .from("room_secrets")
     .select("correct_index")
     .eq("room_id", roomId)
     .maybeSingle();
+  if (error) throw new Error("Could not load the answer key. Try again.");
   return (data as { correct_index: number | null } | null)?.correct_index ?? null;
-}
-
-async function setSecretCorrectIndex(roomId: string, correctIndex: number | null) {
-  await supabaseAdmin
-    .from("room_secrets")
-    .upsert({ room_id: roomId, correct_index: correctIndex, updated_at: new Date().toISOString() });
 }
 
 // Wildcards fire on the last question of each 5-question "round" — i.e.
@@ -250,7 +246,6 @@ export const nextQuestion = createServerFn({ method: "POST" })
         })
         .eq("id", room.id);
       if (error) throw new Error(error.message);
-      await setSecretCorrectIndex(room.id, null);
       return { ok: true, questionId: null, wildcard };
     }
 
@@ -407,7 +402,7 @@ export const nextQuestion = createServerFn({ method: "POST" })
         current_category: (q as { category?: string | null }).category ?? null,
         current_question_text: q.question_text,
         current_answers: answers,
-        current_correct_index: null, // kept secret until reveal; stored in room_secrets
+        current_correct_index: correctIndex, // Database trigger stores this privately.
         current_explanation: (q as { explanation?: string | null }).explanation ?? null,
         current_media_url: media.url,
         current_media_type: media.type,
@@ -433,7 +428,6 @@ export const nextQuestion = createServerFn({ method: "POST" })
 
     if (error) throw new Error(error.message);
 
-    await setSecretCorrectIndex(room.id, correctIndex);
 
     return { ok: true, questionId: q.id, wildcard };
   });
@@ -799,7 +793,7 @@ export const triggerGlitch = createServerFn({ method: "POST" })
       .eq("room_id", room.id)
       .eq("is_audience", false)
       .order("score", { ascending: true });
-    if (!ranked || ranked[0]?.session_id !== data.sessionId) {
+    if (!ranked || ranked[0]?.session_id !== playerSessionKey(data.sessionId)) {
       throw new Error("Only the last-place player can glitch");
     }
     const until = new Date(Date.now() + 5000).toISOString();
@@ -819,10 +813,11 @@ export const endGame = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const room = await getRoomByHost(data.roomCode, data.hostSessionId);
-    await supabaseAdmin
+    const { error } = await supabaseAdmin
       .from("rooms")
       .update({ phase: "ended", status: "ended" })
       .eq("id", room.id);
+    if (error) throw new Error(error.message);
     return { ok: true };
   });
 
@@ -849,10 +844,11 @@ export const setPhase = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const room = await getRoomByHost(data.roomCode, data.hostSessionId);
-    await supabaseAdmin
+    const { error } = await supabaseAdmin
       .from("rooms")
       .update({ phase: data.phase })
       .eq("id", room.id);
+    if (error) throw new Error(error.message);
     return { ok: true };
   });
 
@@ -997,7 +993,7 @@ export const startFinalRound = createServerFn({ method: "POST" })
         current_category: q.category ?? null,
         current_question_text: q.question_text,
         current_answers: answers,
-        current_correct_index: null, // secret until final_reveal
+        current_correct_index: correctIndex, // Database trigger stores this privately.
         current_explanation: (q as { explanation?: string | null }).explanation ?? null,
         current_media_url: finalMedia.url,
         current_media_type: finalMedia.type,
@@ -1014,7 +1010,6 @@ export const startFinalRound = createServerFn({ method: "POST" })
       .eq("id", room.id);
     if (error) throw new Error(error.message);
 
-    await setSecretCorrectIndex(room.id, correctIndex);
 
     return { ok: true, questionId: q.id };
   });
@@ -1039,7 +1034,7 @@ export const submitWager = createServerFn({ method: "POST" })
       .from("players")
       .select("id, score")
       .eq("room_id", room.id)
-      .eq("session_id", data.sessionId)
+      .eq("session_id", playerSessionKey(data.sessionId))
       .maybeSingle();
     if (!p) throw new Error("Player not found");
     const wager = Math.max(0, Math.min(data.wager, p.score ?? 0));
@@ -1060,14 +1055,17 @@ export const startFinalQuestion = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const room = await getRoomByHost(data.roomCode, data.hostSessionId);
-    await supabaseAdmin
+    if (room.phase !== "final_wager") return { ok: false, alreadyStarted: true };
+    const { data: started, error } = await supabaseAdmin
       .from("rooms")
       .update({
         phase: "final_question",
         question_started_at: new Date().toISOString(),
         question_duration_ms: 30000,
       })
-      .eq("id", room.id);
+      .eq("id", room.id).eq("phase", "final_wager").select("id").maybeSingle();
+    if (error) throw new Error("Could not start the final question. Try again.");
+    if (!started) return { ok: false, alreadyStarted: true };
     return { ok: true };
   });
 
@@ -1093,15 +1091,16 @@ export const lockFinalAnswer = createServerFn({ method: "POST" })
         throw new Error("Time's up");
       }
     }
-    const { error } = await supabaseAdmin
+    const { data: saved, error } = await supabaseAdmin
       .from("players")
       .update({
         final_answer: data.answerIndex,
         final_locked_at: new Date().toISOString(),
       })
       .eq("room_id", room.id)
-      .eq("session_id", data.sessionId);
+      .eq("session_id", playerSessionKey(data.sessionId)).eq("is_audience", false).select("id").maybeSingle();
     if (error) throw new Error(error.message);
+    if (!saved) throw new Error("Your player session is no longer in this game.");
     return { ok: true };
   });
 
@@ -1123,23 +1122,13 @@ export const scoreFinalRound = createServerFn({ method: "POST" })
     if (correctIdx === null || correctIdx === undefined) {
       throw new Error("No final question set");
     }
-    const { data: players } = await supabaseAdmin
+    if (!room.question_started_at) throw new Error("The final question has not started");
+    const { data: players, error: playerError } = await supabaseAdmin
       .from("players")
       .select("id, score, final_wager, final_answer, correct_count, wrong_count, answered_count, comeback_bonus")
       .eq("room_id", room.id)
       .eq("is_audience", false);
-
-    // Compare-and-swap: claim the reveal transition before touching scores.
-    const { data: claimed, error: claimErr } = await supabaseAdmin
-      .from("rooms")
-      .update({ phase: "final_reveal", current_correct_index: correctIdx })
-      .eq("id", room.id)
-      .eq("phase", "final_question")
-      .select("id");
-    if (claimErr) throw new Error(claimErr.message);
-    if (!claimed || claimed.length === 0) {
-      return { ok: false, alreadyScored: true };
-    }
+    if (playerError) throw new Error(playerError.message);
 
     const finalRows = (players ?? []).map((p) => {
       // Re-clamp wager at scoring time against the current score, in case
@@ -1163,14 +1152,13 @@ export const scoreFinalRound = createServerFn({ method: "POST" })
       };
     });
 
-    const writeResults = await Promise.all(
-      finalRows.map((r) =>
-        supabaseAdmin.from("players").update(r.payload).eq("id", r.id),
-      ),
-    );
-    for (const r of writeResults) {
-      if (r.error) throw new Error(r.error.message);
-    }
+    const { data: committed, error } = await supabaseAdmin.rpc("settle_endgame", {
+      p_room_id: room.id, p_phase: "final_question", p_started_at: room.question_started_at,
+      p_correct_index: correctIdx, p_remaining: [],
+      p_players: finalRows.map(({ id, payload }) => ({ id, ...payload })),
+    });
+    if (error) throw new Error(error.message);
+    if (!committed) return { ok: false, alreadyScored: true };
 
     return { ok: true };
   });
@@ -1293,7 +1281,7 @@ export const startSuddenDeath = createServerFn({ method: "POST" })
         current_question_id: q.id,
         current_question_text: q.question_text,
         current_answers: answers,
-        current_correct_index: null, // secret until final_reveal
+        current_correct_index: correctIndex, // Database trigger stores this privately.
         current_explanation: (q as { explanation?: string | null }).explanation ?? null,
         current_media_url: null,
         current_media_type: null,
@@ -1311,7 +1299,6 @@ export const startSuddenDeath = createServerFn({ method: "POST" })
       .eq("id", room.id);
     if (error) throw new Error(error.message);
 
-    await setSecretCorrectIndex(room.id, correctIndex);
 
     return { ok: true, cohortSize: cohort.length };
   });
@@ -1329,17 +1316,13 @@ export const resolveSuddenDeath = createServerFn({ method: "POST" })
     const cohort = (room.sudden_death_session_ids as string[] | null) ?? [];
     const correctIdx = await getSecretCorrectIndex(room.id);
     if (correctIdx === null || correctIdx === undefined) return { ok: false, reason: "no-q" as const };
-    // Now safe to reveal publicly.
-    await supabaseAdmin
-      .from("rooms")
-      .update({ current_correct_index: correctIdx })
-      .eq("id", room.id);
-
-    const { data: players } = await supabaseAdmin
+    if (!room.question_started_at) throw new Error("Sudden death has not started");
+    const { data: players, error: playerError } = await supabaseAdmin
       .from("players")
       .select("id, session_id, current_answer, current_answer_locked_at, score")
       .eq("room_id", room.id)
       .in("session_id", cohort);
+    if (playerError) throw new Error(playerError.message);
 
     // First-correct wins: among those who answered correctly, lowest locked time.
     const correct = (players ?? [])
@@ -1350,48 +1333,26 @@ export const resolveSuddenDeath = createServerFn({ method: "POST" })
           new Date(b.current_answer_locked_at!).getTime(),
       );
 
-    // No-one correct → everyone still tied → keep cohort, host must trigger again.
-    if (correct.length === 0) {
-      await supabaseAdmin
-        .from("rooms")
-        .update({ phase: "final_reveal" })
-        .eq("id", room.id);
-      return { ok: true, resolved: false, stillTied: cohort };
-    }
-
-    const SUDDEN_DEATH_TIE_WINDOW_MS = 150; // photo-finish band; locked_at is network-jittered
     const fastest = correct[0];
-    const fastestMs = new Date(fastest.current_answer_locked_at!).getTime();
-    const ties = correct.filter(
-      (c) =>
-        new Date(c.current_answer_locked_at!).getTime() - fastestMs <=
-        SUDDEN_DEATH_TIE_WINDOW_MS,
-    );
-
-    if (ties.length === 1) {
-      // Award +1 to break the tie cleanly so the winner sits above the others.
-      await supabaseAdmin
-        .from("players")
-        .update({
-          score: (fastest.score ?? 0) + 1,
-          last_answer_correct: true,
-          current_round_score: 1,
-        })
-        .eq("id", fastest.id);
-      await supabaseAdmin
-        .from("rooms")
-        .update({ phase: "final_reveal", sudden_death_session_ids: [] })
-        .eq("id", room.id);
-      return { ok: true, resolved: true, winnerSessionId: fastest.session_id };
-    }
-
-    // Sub-tie within sudden death: keep the tied subset for another round.
-    const stillIn = ties.map((t) => t.session_id);
-    await supabaseAdmin
-      .from("rooms")
-      .update({ phase: "final_reveal", sudden_death_session_ids: stillIn })
-      .eq("id", room.id);
-    return { ok: true, resolved: false, stillTied: stillIn };
+    const ties = fastest ? correct.filter(
+      (player) => Date.parse(player.current_answer_locked_at!) -
+        Date.parse(fastest.current_answer_locked_at!) <= 150,
+    ) : [];
+    const winner = ties.length === 1 ? ties[0] : null;
+    const stillIn = winner ? [] : ties.length ? ties.map((player) => player.session_id) : cohort;
+    const { data: committed, error } = await supabaseAdmin.rpc("settle_endgame", {
+      p_room_id: room.id, p_phase: "sudden_death", p_started_at: room.question_started_at,
+      p_correct_index: correctIdx, p_remaining: stillIn,
+      p_players: winner ? [{
+        id: winner.id, score: (winner.score ?? 0) + 1,
+        current_round_score: 1, last_answer_correct: true,
+      }] : [],
+    });
+    if (error) throw new Error(error.message);
+    if (!committed) return { ok: false, reason: "wrong-phase" as const };
+    return winner
+      ? { ok: true, resolved: true, winnerSessionId: winner.session_id }
+      : { ok: true, resolved: false, stillTied: stillIn };
   });
 
 export const lockAnswer = createServerFn({ method: "POST" })
@@ -1405,11 +1366,17 @@ export const lockAnswer = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { data: room } = await supabaseAdmin
       .from("rooms")
-      .select("id, phase, dropped_indexes, question_started_at, question_duration_ms")
+      .select("id, phase, dropped_indexes, question_started_at, question_duration_ms, sudden_death_session_ids")
       .eq("room_code", data.roomCode)
       .maybeSingle();
     if (!room) throw new Error("Room not found");
-    if (room.phase !== "question") throw new Error("Not accepting answers");
+    const playerKey = playerSessionKey(data.sessionId);
+    const suddenDeath = room.phase === "sudden_death";
+    if (room.phase !== "question" && !suddenDeath) throw new Error("Not accepting answers");
+    if (suddenDeath && !(room.sudden_death_session_ids ?? []).includes(playerKey)) {
+      throw new Error("You are not in this tiebreaker");
+    }
+    if (!room.question_started_at) throw new Error("Read the question first");
     if ((room.dropped_indexes ?? []).includes(data.answerIndex)) {
       throw new Error("That answer was eliminated");
     }
@@ -1431,13 +1398,13 @@ export const lockAnswer = createServerFn({ method: "POST" })
       .from("players")
       .select("id, current_first_answer")
       .eq("room_id", room.id)
-      .eq("session_id", data.sessionId)
+      .eq("session_id", playerKey).eq("is_audience", false)
       .maybeSingle();
     if (readError) throw new Error("Could not confirm your player session");
     if (!existing) throw new Error("Your player session is no longer in this game");
     const firstAnswer =
       existing?.current_first_answer ?? data.answerIndex;
-    const { error } = await supabaseAdmin
+    const write = supabaseAdmin
       .from("players")
       .update({
         current_answer: data.answerIndex,
@@ -1445,7 +1412,9 @@ export const lockAnswer = createServerFn({ method: "POST" })
         current_first_answer: firstAnswer,
       })
       .eq("room_id", room.id)
-      .eq("session_id", data.sessionId);
+      .eq("session_id", playerKey);
+    if (suddenDeath) write.is("current_answer_locked_at", null);
+    const { error } = await write;
     if (error) throw new Error(error.message);
     return { ok: true };
 
@@ -1469,7 +1438,7 @@ export const activate2x = createServerFn({ method: "POST" })
       .from("players")
       .select("id, used_2x")
       .eq("room_id", room.id)
-      .eq("session_id", data.sessionId)
+      .eq("session_id", playerSessionKey(data.sessionId))
       .maybeSingle();
     if (!p) throw new Error("Player not found");
     if (p.used_2x) throw new Error("2x already used this game");
@@ -1742,10 +1711,15 @@ export const submitAsymEntry = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!room) throw new Error("Room not found");
     if (room.phase !== "asym_submit") throw new Error("Not accepting submissions");
+    const { data: member, error: memberError } = await supabaseAdmin.from("players")
+      .select("id").eq("room_id", room.id).eq("session_id", playerSessionKey(data.sessionId))
+      .eq("is_audience", false).maybeSingle();
+    if (memberError) throw new Error(memberError.message);
+    if (!member) throw new Error("Player is no longer in this game.");
     const fmt = room.asym_format as string | null;
     const payload = data.payload;
     if (fmt === "two_truths") {
-      if (room.asym_source_session_id !== data.sessionId) {
+      if (room.asym_source_session_id !== playerSessionKey(data.sessionId)) {
         throw new Error("Only the source may submit statements");
       }
       if (!payload.statements || typeof payload.lieIndex !== "number") {
@@ -1757,7 +1731,7 @@ export const submitAsymEntry = createServerFn({ method: "POST" })
       if (!payload.text || !payload.text.trim()) throw new Error("Empty submission");
     }
     const subs = (room.asym_submissions as Record<string, AsymSubmissionPayload> | null) ?? {};
-    subs[data.sessionId] = payload as AsymSubmissionPayload;
+    subs[playerSessionKey(data.sessionId)] = payload as AsymSubmissionPayload;
     await supabaseAdmin
       .from("rooms")
       .update({ asym_submissions: subs })
@@ -1781,7 +1755,12 @@ export const submitAsymVote = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!room) throw new Error("Room not found");
     if (room.phase !== "asym_vote") throw new Error("Not in vote phase");
-    if (typeof data.vote === "string" && data.vote === data.sessionId) {
+    const { data: member, error: memberError } = await supabaseAdmin.from("players")
+      .select("id").eq("room_id", room.id).eq("session_id", playerSessionKey(data.sessionId))
+      .eq("is_audience", false).maybeSingle();
+    if (memberError) throw new Error(memberError.message);
+    if (!member) throw new Error("Player is no longer in this game.");
+    if (typeof data.vote === "string" && data.vote === playerSessionKey(data.sessionId)) {
       throw new Error("Cannot vote for yourself");
     }
     if (typeof data.vote === "string") {
@@ -1793,7 +1772,7 @@ export const submitAsymVote = createServerFn({ method: "POST" })
       }
     }
     const votes = (room.asym_votes as Record<string, string | number> | null) ?? {};
-    votes[data.sessionId] = data.vote;
+    votes[playerSessionKey(data.sessionId)] = data.vote;
     await supabaseAdmin
       .from("rooms")
       .update({ asym_votes: votes })

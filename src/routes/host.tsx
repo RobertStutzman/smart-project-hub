@@ -521,7 +521,7 @@ function HostPage() {
           import("@/lib/announcer.functions"),
           import("@/lib/elf-voice"),
         ]);
-        setActiveRoomId(room.id);
+        setActiveRoomId(room.id, room.hostSessionId);
         // Adult caches are only fetched when the user has opted into Adult
         // Mode via /settings/adult. Standard game stays fast and untouched.
         const adultOn = isAdultMode();

@@ -54,9 +54,11 @@ const TIER_NAME_PREFIX_MAX = 30;
 
 const callCountByRoom = new Map<string, number>();
 let activeRoomId: string | null = null;
+let activeHostSessionId: string | undefined;
 
-export function setLiveRoomId(roomId: string | null) {
+export function setLiveRoomId(roomId: string | null, hostSessionId?: string) {
   activeRoomId = roomId;
+  activeHostSessionId = hostSessionId;
 }
 
 export function resetLiveCap(roomId: string) {
@@ -366,6 +368,7 @@ export async function speakAboutPlayer(
           text,
           preset: "hype",
           roomId: activeRoomId ?? undefined,
+          hostSessionId: activeHostSessionId,
         },
       });
       // Bail if we missed the deadline while the TTS server was working.

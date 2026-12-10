@@ -51,7 +51,7 @@ describe("trivia session", () => {
   });
 
   it("rejects invalid cached data instead of using it to reconnect", () => {
-    saved.set("btd:player", JSON.stringify({ sessionId: 123, roomCode: "broken" }));
+    saved.set("btd:player:v2", JSON.stringify({ sessionId: 123, roomCode: "broken" }));
     expect(loadPlayerSession()).toBeNull();
     expect(getOrCreateSessionId()).toEqual(expect.any(String));
   });

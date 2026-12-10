@@ -1,7 +1,8 @@
+import { toast } from "sonner";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { heartbeatPlayer, setAudienceMode } from "@/lib/rooms.functions";
+import { heartbeatPlayer, readPlayerGameState, setAudienceMode } from "@/lib/rooms.functions";
 import { lockAnswer, activate2x, triggerGlitch, submitWager, lockFinalAnswer, submitAsymEntry, submitAsymVote } from "@/lib/game.functions";
 import type { AsymFormat } from "@/lib/asymmetry";
 import { ASYM_LABELS } from "@/lib/asymmetry";
@@ -122,15 +123,11 @@ type LobbyPlayer = {
   nickname: string;
   avatar_url: string | null;
   score: number;
-  current_answer: number | null;
 };
 
 
 const ROOM_STATE_COLUMNS =
   "id, status, phase, current_category, current_question_text, current_answers, current_correct_index, current_explanation, question_started_at, question_duration_ms, dropped_indexes, is_paused, host_last_seen_at, wildcard, saboteur_session_id, glitch_active_until, glitch_used, round_number, sudden_death_session_ids, asym_format, asym_prompt, asym_source_session_id, asym_submissions, asym_votes, asym_phase_ends_at";
-
-const PLAYER_STATE_COLUMNS =
-  "id, session_id, nickname, avatar_url, score, streak_count, is_audience, current_answer, current_answer_locked_at, current_round_score, last_answer_correct, used_2x, pending_2x, correct_count, wrong_count, fastest_count, best_streak, total_response_ms, answered_count, final_wager, final_answer, final_locked_at, comeback_bonus, team";
 
 function PlayPage() {
   const navigate = useNavigate();
@@ -178,6 +175,7 @@ function PlayPage() {
     let channel: ReturnType<typeof supabase.channel> | undefined;
 
     setConnectionError(false);
+    let reconcileOwnPlayer: (() => Promise<void>) | undefined;
 
     const fetchAll = async () => {
       const { data: r, error: roomError } = await supabase
@@ -194,16 +192,8 @@ function PlayPage() {
         navigate({ to: "/join" });
         return;
       }
-      const { data: p, error: playerError } = await supabase
-        .from("players")
-        .select(
-          PLAYER_STATE_COLUMNS,
-        )
-        .eq("room_id", r.id)
-        .eq("session_id", session.sessionId)
-        .maybeSingle();
+      const p = await readPlayerGameState({ data: { roomId: r.id, sessionId: session.sessionId } });
       if (cancelled) return;
-      if (playerError) throw playerError;
       if (!p) {
         clearPlayerSession();
         navigate({ to: "/join", search: { code: session.roomCode } });
@@ -211,18 +201,28 @@ function PlayPage() {
       }
 
       const roomId = r.id;
+      const playerId = p.id;
       setRoom(r as RoomState);
       setMe(p as Me);
       setConnectionError(false);
 
       let playerRevision = 0;
       let meRevision = 0;
+      const refreshSelf = async () => {
+        const revision = ++meRevision;
+        try {
+          const own = await readPlayerGameState({ data: { roomId, sessionId: session.sessionId } });
+          if (!cancelled && own && revision === meRevision) setMe(own as Me);
+        } catch {
+          // Keep the last snapshot. Realtime reconnect and heartbeat retry.
+        }
+      };
       let roomRevision = 0;
       const loadAllPlayers = async () => {
         const revision = playerRevision;
         const { data: rows } = await supabase
           .from("players")
-          .select("id, session_id, nickname, avatar_url, score, current_answer")
+          .select("id, session_id, nickname, avatar_url, score")
           .eq("room_id", roomId)
           .eq("is_audience", false)
           .order("score", { ascending: true });
@@ -231,6 +231,7 @@ function PlayPage() {
         }
       };
 
+      reconcileOwnPlayer = refreshSelf;
       channel = supabase
         .channel(`play-${roomId}`)
         .on(
@@ -257,16 +258,7 @@ function PlayPage() {
           // Reconcile any changes missed before subscribing or while disconnected.
           void loadAllPlayers();
           const revision = roomRevision;
-          const ownRevision = meRevision;
-          void (async () => {
-            const { data: currentPlayer } = await supabase
-              .from("players")
-              .select(PLAYER_STATE_COLUMNS)
-              .eq("room_id", roomId)
-              .eq("session_id", session.sessionId)
-              .maybeSingle();
-            if (!cancelled && currentPlayer && ownRevision === meRevision) setMe(currentPlayer as Me);
-          })();
+          void refreshSelf();
           void (async () => {
             const { data: currentRoom } = await supabase
               .from("rooms").select(ROOM_STATE_COLUMNS).eq("id", roomId).maybeSingle();
@@ -278,10 +270,7 @@ function PlayPage() {
         if (cancelled || row.room_id !== roomId) return;
         const next = row as unknown as Me & LobbyPlayer;
         playerRevision++;
-        if (next.session_id === session?.sessionId) {
-          meRevision++;
-          setMe(next);
-        }
+        if (next.id === playerId) void refreshSelf();
         setAllPlayers((prev) => applyPlayerToStandings(prev, next));
       }
     };
@@ -297,6 +286,7 @@ function PlayPage() {
           data: { roomCode: session.roomCode, sessionId: session.sessionId },
         });
         const receivedAt = Date.now();
+        if (!cancelled) void reconcileOwnPlayer?.();
         if (!cancelled && result.ok && typeof result.serverTimeMs === "number") {
           const offset = estimateServerClockOffset(sentAt, receivedAt, result.serverTimeMs);
           if (offset !== null) setServerOffsetMs(offset);
@@ -419,12 +409,12 @@ function PlayPage() {
   const iAmSaboteur =
     room.wildcard === "saboteur" &&
     !!room.saboteur_session_id &&
-    session?.sessionId === room.saboteur_session_id;
+    me?.session_id === room.saboteur_session_id;
   const rankedAsc = allPlayers; // ascending by score
-  const myRankFromBottom = rankedAsc.findIndex((p) => p.session_id === session?.sessionId);
+  const myRankFromBottom = rankedAsc.findIndex((p) => p.session_id === me?.session_id);
   const iAmLast = myRankFromBottom === 0 && rankedAsc.length > 1;
   const leaderSessionId = rankedAsc.length ? rankedAsc[rankedAsc.length - 1].session_id : null;
-  const iAmLeader = leaderSessionId === session?.sessionId;
+  const iAmLeader = leaderSessionId === me?.session_id;
   const glitchActive =
     !!room.glitch_active_until && new Date(room.glitch_active_until).getTime() > serverNow;
   const buttonsScrambled = iAmLeader && glitchActive;
@@ -505,7 +495,9 @@ function PlayPage() {
       await submitWagerFn({
         data: { roomCode: session.roomCode, sessionId: session.sessionId, wager: wagerDraft },
       });
-    } catch { /* ignore */ }
+    } catch {
+      toast.error("Wager not saved. Try again if time is left.");
+    }
   };
 
   const pickFinal = async (i: 0 | 1 | 2 | 3) => {
@@ -515,7 +507,9 @@ function PlayPage() {
       await lockFinalFn({
         data: { roomCode: session.roomCode, sessionId: session.sessionId, answerIndex: i },
       });
-    } catch { /* ignore */ }
+    } catch {
+      toast.error("Final answer not saved. Try again if time is left.");
+    }
   };
 
 
@@ -598,14 +592,14 @@ function PlayPage() {
         </div>
 
         {isAudience ? (
-          <AudienceSoundboard roomCode={session.roomCode} nickname={session.nickname} sessionId={session.sessionId} />
+          <AudienceSoundboard roomCode={session.roomCode} nickname={session.nickname} sessionId={me?.session_id ?? ""} />
         ) : room.phase === "ended" ? (
           me ? (
             <PlayerVictoryScreen
               me={me}
               rank={
                 rankedAsc.length > 0
-                  ? rankedAsc.length - rankedAsc.findIndex((p) => p.session_id === session.sessionId)
+                  ? rankedAsc.length - rankedAsc.findIndex((p) => p.session_id === me?.session_id)
                   : 1
               }
               totalPlayers={rankedAsc.length || 1}
@@ -717,7 +711,7 @@ function PlayPage() {
             ) : room.phase === "sudden_death" ? (
               (() => {
                 const cohort = room.sudden_death_session_ids ?? [];
-                const amIn = cohort.includes(session.sessionId);
+                const amIn = cohort.includes(me?.session_id ?? "");
                 if (!amIn) {
                   return (
                     <div className="grid flex-1 place-items-center rounded-3xl border-2 border-rose-400/60 bg-gradient-to-br from-rose-500/15 via-black to-black p-8 text-center">
@@ -1038,19 +1032,19 @@ function PlayPage() {
               <AsymSubmitForm
                 fmt={room.asym_format as AsymFormat}
                 prompt={room.asym_prompt ?? ""}
-                sessionId={session.sessionId}
+                sessionId={me?.session_id ?? ""}
                 sourceSessionId={room.asym_source_session_id}
                 roomCode={session.roomCode}
                 submissions={room.asym_submissions ?? {}}
                 endsAt={room.asym_phase_ends_at}
                 serverNow={serverNow}
-                submitFn={submitAsymEntryFn}
+                submitFn={({ data }) => submitAsymEntryFn({ data: { ...data, sessionId: session.sessionId } })}
               />
             ) : room.phase === "asym_vote" && room.asym_format ? (
               <AsymVoteForm
                 fmt={room.asym_format as AsymFormat}
                 prompt={room.asym_prompt ?? ""}
-                sessionId={session.sessionId}
+                sessionId={me?.session_id ?? ""}
                 sourceSessionId={room.asym_source_session_id}
                 submissions={room.asym_submissions ?? {}}
                 votes={room.asym_votes ?? {}}
@@ -1058,7 +1052,7 @@ function PlayPage() {
                 serverNow={serverNow}
                 allPlayers={allPlayers}
                 roomCode={session.roomCode}
-                voteFn={submitAsymVoteFn}
+                voteFn={({ data }) => submitAsymVoteFn({ data: { ...data, sessionId: session.sessionId } })}
               />
             ) : room.phase === "asym_reveal" ? (
               <div className="grid flex-1 place-items-center rounded-3xl border border-fuchsia-400/40 bg-gradient-to-br from-fuchsia-600/15 via-black to-black p-6 text-center animate-scale-in">
