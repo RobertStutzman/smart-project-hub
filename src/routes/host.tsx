@@ -45,7 +45,6 @@ import { useHostHotkeys } from "@/hooks/useHostHotkeys";
 
 import { useWakeLock } from "@/hooks/use-wake-lock";
 import {
-  isAdultMode,
   getContentRating,
   setContentRating,
   subscribeContentRating,
@@ -139,9 +138,6 @@ function HostPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [customPackTitle, setCustomPackTitle] = useState<string | null>(null);
   const [rating, setRatingState] = useState<ContentRating | null>(null);
-  const [maConfirmOpen, setMaConfirmOpen] = useState(false);
-  const [maAgeOk, setMaAgeOk] = useState(false);
-  const [maTosOk, setMaTosOk] = useState(false);
 
   // On lobby mount, force-clear any stale MA rating from a previous game.
   // Every new game requires an explicit rating pick so adult content can
@@ -354,6 +350,7 @@ function HostPage() {
           if (!dbMap.has(c.name)) dbMap.set(c.name, 0);
         }
         const merged = Array.from(dbMap.entries())
+          .filter(([name]) => name !== "Adults Only")
           .map(([name, count]) => ({ name, count }))
           .sort((a, b) => a.name.localeCompare(b.name));
         const names = merged.filter((c) => c.count > 0).map((c) => c.name);
@@ -530,23 +527,14 @@ function HostPage() {
     let cancelled = false;
     void (async () => {
       try {
-        const [
-          { getPersonaCacheMap, getPersonaCacheMapAdult, getPersonaCacheMapAdultFemale },
-          { initPersonaCache, initPersonaCacheAdult, initPersonaCacheAdultFemale, setActiveRoomId },
-        ] = await Promise.all([import("@/lib/announcer.functions"), import("@/lib/elf-voice")]);
-        setActiveRoomId(room.id, room.hostSessionId);
-        // Adult caches are only fetched when the user has opted into Adult
-        // Mode via /settings/adult. Standard game stays fast and untouched.
-        const adultOn = isAdultMode();
-        const [res, resAdult, resAdultF] = await Promise.all([
-          getPersonaCacheMap().catch(() => null),
-          adultOn ? getPersonaCacheMapAdult().catch(() => null) : Promise.resolve(null),
-          adultOn ? getPersonaCacheMapAdultFemale().catch(() => null) : Promise.resolve(null),
+        const [{ getPersonaCacheMap }, { initPersonaCache, setActiveRoomId }] = await Promise.all([
+          import("@/lib/announcer.functions"),
+          import("@/lib/elf-voice"),
         ]);
         if (cancelled) return;
-        if (res?.map) initPersonaCache(res.map);
-        if (resAdult?.map) initPersonaCacheAdult(resAdult.map);
-        if (resAdultF?.map) initPersonaCacheAdultFemale(resAdultF.map);
+        setActiveRoomId(room.id, room.hostSessionId);
+        const result = await getPersonaCacheMap();
+        if (!cancelled && result.map) initPersonaCache(result.map);
       } catch {
         /* silent — falls back to live TTS */
       }
@@ -883,11 +871,8 @@ function HostPage() {
       : `🎲 Surprise Mix · ${enabledCats.size} of ${availableCategories.length} on`;
 
   function persistEnabled(next: Set<string>) {
-    // Hard-gate: Adults Only can never be enabled unless the host picked MA.
-    // Belt-and-suspenders for the UI lock — a stale localStorage or a race
-    // can't leak an adult question into a PG game.
     const filtered = new Set(next);
-    if (rating !== "ma") filtered.delete("Adults Only");
+    filtered.delete("Adults Only");
     setEnabledCats(filtered);
     try {
       window.localStorage.setItem(CATEGORIES_KEY, JSON.stringify(Array.from(filtered)));
@@ -895,12 +880,7 @@ function HostPage() {
       /* The optional host action should not interrupt the game. */
     }
     if (room) {
-      // Only collapse to "all categories" (null) when MA is on — otherwise we
-      // must send the explicit list so the server excludes Adults Only.
-      const all =
-        rating === "ma" &&
-        availableCategories.length > 0 &&
-        filtered.size === availableCategories.length;
+      const all = availableCategories.length > 0 && filtered.size === availableCategories.length;
       setEnabledCategoriesFn({
         data: {
           roomCode: room.roomCode,
@@ -917,17 +897,6 @@ function HostPage() {
     else next.add(name);
     persistEnabled(next);
   }
-
-  // Whenever the rating drops from MA (or was never MA), strip Adults Only
-  // out of the enabled set so it can't linger from a prior selection.
-  useEffect(() => {
-    if (rating === "ma") return;
-    if (!enabledCats.has("Adults Only")) return;
-    const next = new Set(enabledCats);
-    next.delete("Adults Only");
-    persistEnabled(next);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rating]);
 
   // Ref so the message-listener effect (registered once) always dispatches
   // to the latest actuallyStart closure — otherwise it sees room=null forever.
@@ -1210,28 +1179,16 @@ function HostPage() {
               {[
                 { id: "pg" as const, emoji: "👨‍👩‍👧", label: "PG", sub: "Family" },
                 { id: "pg13" as const, emoji: "🎓", label: "PG-13", sub: "Teens+" },
-                { id: "ma" as const, emoji: "🔞", label: "MA 18+", sub: "Adults only" },
               ].map((opt) => {
                 const active = rating === opt.id;
-                const isMA = opt.id === "ma";
                 return (
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => {
-                      if (opt.id === "ma") {
-                        setMaAgeOk(false);
-                        setMaTosOk(false);
-                        setMaConfirmOpen(true);
-                      } else {
-                        setContentRating(opt.id);
-                      }
-                    }}
+                    onClick={() => setContentRating(opt.id)}
                     className={`flex min-w-[88px] flex-col items-center gap-0.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
                       active
-                        ? isMA
-                          ? "border-rose-400/70 bg-rose-500/20 text-rose-100 shadow-[0_0_20px_oklch(0.65_0.2_15/0.4)]"
-                          : "border-amber-300/70 bg-amber-300/15 text-amber-100 shadow-[0_0_20px_oklch(0.85_0.18_85/0.35)]"
+                        ? "border-amber-300/70 bg-amber-300/15 text-amber-100 shadow-[0_0_20px_oklch(0.85_0.18_85/0.35)]"
                         : "border-white/10 bg-white/[0.04] text-white/70 hover:bg-white/[0.08]"
                     }`}
                   >
@@ -1370,16 +1327,6 @@ function HostPage() {
                 </button>
               </div>
 
-              <Link
-                to="/settings/adult"
-                className="mb-5 flex items-center justify-between rounded-xl border border-rose-500/30 bg-rose-950/30 px-4 py-3 text-sm font-bold text-rose-200 transition hover:border-rose-400/60 hover:bg-rose-900/40"
-              >
-                <span>🔞 Adult Mode</span>
-                <span className="text-[10px] font-normal uppercase tracking-widest text-rose-300/70">
-                  R-rated host →
-                </span>
-              </Link>
-
               <div className="mb-5">
                 <h3 className="mb-2 text-xs font-bold uppercase tracking-widest text-amber-200/80">
                   Mode
@@ -1451,15 +1398,7 @@ function HostPage() {
                 <div className="mb-3 grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() =>
-                      persistEnabled(
-                        new Set(
-                          availableCategories
-                            .filter((c) => rating === "ma" || c.name !== "Adults Only")
-                            .map((c) => c.name),
-                        ),
-                      )
-                    }
+                    onClick={() => persistEnabled(new Set(availableCategories.map((c) => c.name)))}
                     className="rounded-lg border border-amber-300/50 bg-amber-300/10 px-3 py-2 text-xs font-bold uppercase tracking-wider text-amber-100 transition hover:bg-amber-300/25"
                   >
                     ✓ Select all
@@ -1481,14 +1420,10 @@ function HostPage() {
                     allCategories.map((c) => {
                       const checked = enabledCats.has(c.name);
                       const empty = c.count === 0;
-                      const isAdultCat = c.name === "Adults Only";
-                      const adultLocked = isAdultCat && rating !== "ma";
-                      const disabled = empty || adultLocked;
+                      const disabled = empty;
                       const title = empty
                         ? "No questions in this category yet. Add some on /admin."
-                        : adultLocked
-                          ? "🔒 Requires MA 18+ rating — pick MA above to unlock."
-                          : undefined;
+                        : undefined;
                       return (
                         <button
                           key={c.name}
@@ -1500,16 +1435,12 @@ function HostPage() {
                           className={`relative flex items-center gap-2 rounded-lg border p-2 text-left transition ${
                             empty
                               ? "cursor-not-allowed border-white/5 bg-white/[0.02] text-white/30"
-                              : adultLocked
-                                ? "cursor-not-allowed border-rose-400/20 bg-rose-950/20 text-rose-200/40"
-                                : checked
-                                  ? "border-amber-300/60 bg-amber-300/15 text-amber-100"
-                                  : "border-white/10 bg-white/[0.04] text-white/70 hover:bg-white/10"
+                              : checked
+                                ? "border-amber-300/60 bg-amber-300/15 text-amber-100"
+                                : "border-white/10 bg-white/[0.04] text-white/70 hover:bg-white/10"
                           }`}
                         >
-                          <span className="text-lg leading-none">
-                            {adultLocked ? "🔒" : emojiForCategory(c.name)}
-                          </span>
+                          <span className="text-lg leading-none">{emojiForCategory(c.name)}</span>
                           <span className="flex-1 text-xs font-semibold leading-tight">
                             {c.name}
                           </span>
@@ -1521,11 +1452,6 @@ function HostPage() {
                     })
                   )}
                 </div>
-                {rating !== "ma" && allCategories.some((c) => c.name === "Adults Only") ? (
-                  <p className="mt-2 text-[10px] leading-snug text-rose-200/50">
-                    🔞 Adults Only is locked until the MA 18+ rating is selected above.
-                  </p>
-                ) : null}
               </div>
 
               <div className="mb-5">
@@ -1575,67 +1501,6 @@ function HostPage() {
           </motion.div>
         )}
       </AnimatePresence>
-
-      {/* MA (18+) confirm modal — required before adult content can turn on. */}
-      {maConfirmOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 px-6">
-          <div className="w-full max-w-md rounded-3xl border-2 border-red-500/70 bg-[oklch(0.10_0.02_270)] p-6 shadow-2xl">
-            <h3 className="text-xl font-black text-white">Enable MA · 18+ only</h3>
-            <p className="mt-3 text-sm text-white/70">
-              MA unleashes crude profanity, roasts, and sexual humor from the host and a female
-              co-host. Not for kids, not for the office, definitely not for family game night with
-              grandma.
-            </p>
-            <label className="mt-5 flex items-start gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={maAgeOk}
-                onChange={(e) => setMaAgeOk(e.target.checked)}
-                className="mt-1 h-4 w-4 accent-red-500"
-              />
-              <span className="text-xs text-white/80">
-                I confirm I am <strong>18 years or older</strong> and that no minors are in the
-                room.
-              </span>
-            </label>
-            <label className="mt-2 flex items-start gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={maTosOk}
-                onChange={(e) => setMaTosOk(e.target.checked)}
-                className="mt-1 h-4 w-4 accent-red-500"
-              />
-              <span className="text-xs text-white/80">
-                I accept full responsibility for who hears this content. MA auto-disables when the
-                tab closes or the game ends.
-              </span>
-            </label>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setMaConfirmOpen(false);
-                }}
-                className="rounded-full border border-white/15 px-4 py-2 text-sm font-semibold text-white/80 hover:bg-white/10"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!maAgeOk || !maTosOk) return;
-                  setContentRating("ma");
-                  setMaConfirmOpen(false);
-                }}
-                disabled={!maAgeOk || !maTosOk}
-                className="rounded-full bg-red-500 px-4 py-2 text-sm font-semibold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                I'm 18+, enable MA
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </main>
   );
 }

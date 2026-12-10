@@ -483,7 +483,8 @@ export const setEnabledCategories = createServerFn({ method: "POST" })
     }).parse,
   )
   .handler(async ({ data }) => {
-    const value = data.categories && data.categories.length > 0 ? data.categories : null;
+    const allowed = data.categories?.filter((name) => name !== "Adults Only") ?? [];
+    const value = allowed.length ? allowed : null;
     const { error } = await supabaseAdmin
       .from("rooms")
       .update({ enabled_categories: value })
@@ -525,7 +526,7 @@ export const setRoomContentRating = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { error } = await supabaseAdmin
       .from("rooms")
-      .update({ content_rating: data.rating })
+      .update({ content_rating: data.rating === "ma" ? "pg" : data.rating })
       .eq("room_code", data.roomCode)
       .eq("host_session_id", hostSessionKey(data.hostSessionId));
     if (error) throw new Error(error.message);

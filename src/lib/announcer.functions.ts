@@ -826,10 +826,12 @@ export const speakPersonaLine = createServerFn({ method: "POST" })
     }).parse,
   )
   .handler(async ({ data }) => {
+    if (data.voice && data.voice !== "standard") {
+      return { skipped: true as const, reason: "voice-unavailable" as const };
+    }
     const preset = data.preset ?? "hype";
-    const voice = data.voice ?? "standard";
     const text = data.text;
-    const hash = hashTtsKey(preset, text, voice);
+    const hash = hashTtsKey(preset, text);
     const charCount = text.length;
     const roomId = data.roomId ?? null;
 
@@ -883,8 +885,7 @@ export const speakPersonaLine = createServerFn({ method: "POST" })
     let audio: ArrayBuffer;
     try {
       const settings = PERSONA_PRESETS[preset];
-      const voiceId = voice === "adult_female" ? ADULT_FEMALE_VOICE_ID : VOICE_ID;
-      audio = await generateTTS(text, settings, voiceId);
+      audio = await generateTTS(text, settings, VOICE_ID);
     } catch (err) {
       void logTtsCall({
         room_id: roomId,
@@ -1485,26 +1486,6 @@ export const getPersonaPackAdultStats = createServerFn({ method: "GET" })
     };
   });
 
-export const getPersonaCacheMapAdult = createServerFn({ method: "GET" }).handler(async () => {
-  const { data, error } = await supabaseAdmin
-    .from("sound_clips")
-    .select("label, storage_path")
-    .eq("category", PERSONA_CATEGORY_ADULT)
-    .eq("is_active", true);
-  if (error) return { map: {} as Record<string, string> };
-
-  const map: Record<string, string> = {};
-  for (const row of data ?? []) {
-    const { data: signed } = await supabaseAdmin.storage
-      .from("question-media")
-      .createSignedUrl(row.storage_path, 60 * 60 * 24 * 7);
-    if (signed?.signedUrl) {
-      map[row.label] = signed.signedUrl;
-    }
-  }
-  return { map };
-});
-
 export const resetPersonaPackAdult = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -1669,26 +1650,6 @@ export const generatePersonaPackAdultFemale = createServerFn({ method: "POST" })
       failedSlots,
     };
   });
-
-export const getPersonaCacheMapAdultFemale = createServerFn({ method: "GET" }).handler(async () => {
-  const { data, error } = await supabaseAdmin
-    .from("sound_clips")
-    .select("label, storage_path")
-    .eq("category", PERSONA_CATEGORY_ADULT_FEMALE)
-    .eq("is_active", true);
-  if (error) return { map: {} as Record<string, string> };
-
-  const map: Record<string, string> = {};
-  for (const row of data ?? []) {
-    const { data: signed } = await supabaseAdmin.storage
-      .from("question-media")
-      .createSignedUrl(row.storage_path, 60 * 60 * 24 * 7);
-    if (signed?.signedUrl) {
-      map[row.label] = signed.signedUrl;
-    }
-  }
-  return { map };
-});
 
 // ──────────────────────────────────────────────────────────────────────────
 // Question voiceovers — pre-bake The Elf reading each question's prompt

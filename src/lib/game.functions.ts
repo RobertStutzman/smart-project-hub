@@ -280,14 +280,9 @@ export const nextQuestion = createServerFn({ method: "POST" })
       const enabled = (room as { enabled_categories?: string[] | null }).enabled_categories;
       if (useEnabledCategories && enabled && enabled.length > 0)
         qQuery = qQuery.in("category", enabled);
-      // Hard-gate: unless the host has explicitly enabled "Adults Only",
-      // never draw from it — not even through the "any category" fallback.
-      const adultsAllowed = !!enabled && enabled.includes("Adults Only");
-      if (!adultsAllowed) qQuery = qQuery.neq("category", "Adults Only");
-      // Rating gate: PG → PG only. PG-13 → PG + PG-13. MA → all.
+      qQuery = qQuery.neq("category", "Adults Only");
       const rating = (room as { content_rating?: string | null }).content_rating ?? "pg13";
-      const ratingAllow =
-        rating === "pg" ? ["pg"] : rating === "ma" ? ["pg", "pg13", "ma"] : ["pg", "pg13"];
+      const ratingAllow = rating === "pg" ? ["pg"] : ["pg", "pg13"];
       qQuery = qQuery.in("content_rating", ratingAllow);
       if (difficulty) qQuery = qQuery.eq("difficulty", difficulty);
       if (usedIds.length > 0) qQuery = qQuery.not("id", "in", `(${usedIds.join(",")})`);
@@ -905,12 +900,9 @@ export const startFinalRound = createServerFn({ method: "POST" })
       const enabled = (room as { enabled_categories?: string[] | null }).enabled_categories;
       if (attempt.useCategory && enabled && enabled.length > 0)
         qQuery = qQuery.in("category", enabled);
-      // Hard-gate Adults Only unless explicitly enabled for this room.
-      const adultsAllowed = !!enabled && enabled.includes("Adults Only");
-      if (!adultsAllowed) qQuery = qQuery.neq("category", "Adults Only");
+      qQuery = qQuery.neq("category", "Adults Only");
       const rating = (room as { content_rating?: string | null }).content_rating ?? "pg13";
-      const ratingAllow =
-        rating === "pg" ? ["pg"] : rating === "ma" ? ["pg", "pg13", "ma"] : ["pg", "pg13"];
+      const ratingAllow = rating === "pg" ? ["pg"] : ["pg", "pg13"];
       qQuery = qQuery.in("content_rating", ratingAllow);
       if (attempt.difficulties) qQuery = qQuery.in("difficulty", attempt.difficulties);
       if (usedIds.length > 0) qQuery = qQuery.not("id", "in", `(${usedIds.join(",")})`);
@@ -1226,8 +1218,7 @@ export const startSuddenDeath = createServerFn({ method: "POST" })
     for (const attempt of attempts) {
       let qQuery = supabaseAdmin.from("questions").select("*");
       const rating = (room as { content_rating?: string | null }).content_rating ?? "pg13";
-      const ratingAllow =
-        rating === "pg" ? ["pg"] : rating === "ma" ? ["pg", "pg13", "ma"] : ["pg", "pg13"];
+      const ratingAllow = rating === "pg" ? ["pg"] : ["pg", "pg13"];
       qQuery = qQuery.in("content_rating", ratingAllow);
       qQuery = qQuery.neq("category", "Adults Only");
       if (attempt.difficulties) qQuery = qQuery.in("difficulty", attempt.difficulties);

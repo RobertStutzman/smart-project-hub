@@ -4,7 +4,7 @@
 //   'pg'   → default. Standard Elf pool, family-safe. No profanity.
 //   'pg13' → same standard pool as PG (identical behavior today). Reserved
 //            so we can later strip spicier-but-clean burns from PG.
-//   'ma'   → 18+. Enables adult male pool + Sasha (female) interjections.
+//   'ma'   → legacy value, normalized to PG while adult mode is unavailable.
 //
 // The rating is stored in sessionStorage so it AUTOMATICALLY clears when
 // the tab/game closes — a kid opening the browser the next day cannot
@@ -48,7 +48,8 @@ function readRating(): ContentRating | null {
       return null;
     }
     const raw = window.sessionStorage.getItem(RATING_KEY);
-    if (raw === "pg" || raw === "pg13" || raw === "ma") return raw;
+    if (raw === "ma") return "pg";
+    if (raw === "pg" || raw === "pg13") return raw;
     return null;
   } catch {
     return null;
@@ -72,18 +73,19 @@ export function effectiveRating(): ContentRating {
 
 export function setContentRating(rating: ContentRating | null) {
   if (typeof window === "undefined") return;
+  const allowedRating = rating === "ma" ? "pg" : rating;
   try {
-    if (rating === null) {
+    if (allowedRating === null) {
       window.sessionStorage.removeItem(RATING_KEY);
       window.sessionStorage.removeItem(RATING_VERSION_KEY);
     } else {
-      window.sessionStorage.setItem(RATING_KEY, rating);
+      window.sessionStorage.setItem(RATING_KEY, allowedRating);
       window.sessionStorage.setItem(RATING_VERSION_KEY, RATING_VERSION);
     }
     purgeLegacy();
-    window.dispatchEvent(new CustomEvent(RATING_EVENT, { detail: rating }));
+    window.dispatchEvent(new CustomEvent(RATING_EVENT, { detail: allowedRating }));
     // Keep legacy subscribers working during the migration window.
-    window.dispatchEvent(new CustomEvent(LEGACY_EVENT, { detail: rating === "ma" }));
+    window.dispatchEvent(new CustomEvent(LEGACY_EVENT, { detail: false }));
   } catch {
     /* swallow */
   }
@@ -112,7 +114,7 @@ export function subscribeContentRating(cb: (rating: ContentRating | null) => voi
   const onCustom = (e: Event) => {
     const detail = (e as CustomEvent).detail;
     if (detail === null || detail === "pg" || detail === "pg13" || detail === "ma") {
-      cb(detail);
+      cb(detail === "ma" ? "pg" : detail);
     }
   };
   window.addEventListener(RATING_EVENT, onCustom);

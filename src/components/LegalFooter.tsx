@@ -7,10 +7,6 @@ export function LegalFooter() {
         Custom Pack
       </Link>
       <span className="opacity-40">·</span>
-      <Link to="/settings/adult" className="text-rose-300/60 hover:text-rose-200">
-        🔞 Adult Mode
-      </Link>
-      <span className="opacity-40">·</span>
       <Link to="/legal/terms" className="hover:text-amber-200/80">
         Terms
       </Link>
