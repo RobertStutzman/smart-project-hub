@@ -280,25 +280,23 @@ function HostPage() {
   // Spacebar pause toggle
   useEffect(() => {
     if (!room) return;
+    const { roomCode, hostSessionId } = room;
     function onKey(e: KeyboardEvent) {
-      if (e.code !== "Space") return;
-      const target = e.target as HTMLElement | null;
-      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      if (e.code !== "Space" || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (target?.isContentEditable || target?.closest("input, textarea, select, button, a, [role='button'], [role='textbox']")) return;
       e.preventDefault();
-      setPaused((p) => {
-        const next = !p;
-        const r = room;
-        if (r) {
-          setConfigFn({
-            data: {
-              roomCode: r.roomCode,
-              hostSessionId: r.hostSessionId,
-              isPaused: next,
-            },
-          }).catch(() => {});
-        }
-        return next;
-      });
+      if (e.repeat) return;
+      const next = !pausedRef.current;
+      pausedRef.current = next;
+      setPaused(next);
+      setConfigFn({
+        data: {
+          roomCode,
+          hostSessionId,
+          isPaused: next,
+        },
+      }).catch(() => {});
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

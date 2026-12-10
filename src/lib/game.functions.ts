@@ -499,11 +499,12 @@ export const endQuestion = createServerFn({ method: "POST" })
     const secretIdx = await getSecretCorrectIndex(room.id);
     if (!isRoast && secretIdx === null) return { ok: false };
 
-    const { data: players } = await supabaseAdmin
+    const { data: players, error: playerReadError } = await supabaseAdmin
       .from("players")
       .select("*")
       .eq("room_id", room.id)
       .eq("is_audience", false);
+    if (playerReadError) throw new Error(playerReadError.message);
 
     const startMs = new Date(room.question_started_at).getTime();
     const durationMs = room.question_duration_ms ?? 15000;
@@ -723,21 +724,6 @@ export const endQuestion = createServerFn({ method: "POST" })
       }
     }
 
-    // Compare-and-swap reveal: flip phase question → reveal atomically. Only
-    // the first concurrent caller matches; any second caller sees zero rows
-    // and bails BEFORE touching player scores.
-    const { data: revealed, error: revealErr } = await supabaseAdmin
-      .from("rooms")
-      .update({ phase: "reveal", current_correct_index: correctIdx })
-      .eq("id", room.id)
-      .eq("phase", "question")
-      .select("id");
-    if (revealErr) throw new Error(revealErr.message);
-    if (!revealed || revealed.length === 0) {
-      // Another call already scored + revealed this question.
-      return { ok: false, alreadyScored: true };
-    }
-
     // Tally round-level stats and build per-player row payloads.
     let qAnswered = 0;
     let qCorrect = 0;
@@ -756,53 +742,36 @@ export const endQuestion = createServerFn({ method: "POST" })
       }
       return {
         id: u.id,
-        payload: {
-          score: u.score,
-          current_round_score: u.current_round_score,
-          streak_count: u.streak_count,
-          last_answer_correct: u.last_answer_correct,
-          used_2x: u.used_2x,
-          pending_2x: u.pending_2x,
-          current_round_fastest: u.current_round_fastest,
-          correct_count: u.correct_count,
-          wrong_count: u.wrong_count,
-          best_streak: u.best_streak,
-          total_response_ms: u.total_response_ms,
-          answered_count: u.answered_count,
-          fastest_count: fastestCount,
-        },
+        score: u.score,
+        current_round_score: u.current_round_score,
+        streak_count: u.streak_count,
+        last_answer_correct: u.last_answer_correct,
+        used_2x: u.used_2x,
+        pending_2x: u.pending_2x,
+        current_round_fastest: u.current_round_fastest,
+        correct_count: u.correct_count,
+        wrong_count: u.wrong_count,
+        best_streak: u.best_streak,
+        total_response_ms: u.total_response_ms,
+        answered_count: u.answered_count,
+        fastest_count: fastestCount,
       };
     });
 
-    // Parallel per-player writes — one round-trip instead of N sequential ones.
-    // We keep individual `.update().eq("id", ...)` so NOT NULL columns like
-    // room_id / session_id are never touched (upsert would require restating them).
-    const writeResults = await Promise.all(
-      playerWrites.map((w) =>
-        supabaseAdmin.from("players").update(w.payload).eq("id", w.id),
-      ),
+    const { data: committed, error: commitError } = await supabaseAdmin.rpc(
+      "commit_question_result",
+      {
+        p_room_id: room.id,
+        p_started_at: room.question_started_at,
+        p_correct_index: correctIdx,
+        p_players: playerWrites,
+        p_answered: qAnswered,
+        p_correct: qCorrect,
+        p_response_ms: qResponseMs,
+      },
     );
-    for (const r of writeResults) {
-      if (r.error) throw new Error(r.error.message);
-    }
-
-    if (qAnswered > 0 && room.current_question_id) {
-      const { data: qRow } = await supabaseAdmin
-        .from("questions")
-        .select("times_answered, times_correct, total_response_ms")
-        .eq("id", room.current_question_id)
-        .maybeSingle();
-      if (qRow) {
-        await supabaseAdmin
-          .from("questions")
-          .update({
-            times_answered: ((qRow as { times_answered?: number }).times_answered ?? 0) + qAnswered,
-            times_correct: ((qRow as { times_correct?: number }).times_correct ?? 0) + qCorrect,
-            total_response_ms: ((qRow as { total_response_ms?: number }).total_response_ms ?? 0) + qResponseMs,
-          })
-          .eq("id", room.current_question_id);
-      }
-    }
+    if (commitError) throw new Error(commitError.message);
+    if (!committed) return { ok: false, alreadyScored: true };
 
     return { ok: true };
   });
@@ -1458,12 +1427,14 @@ export const lockAnswer = createServerFn({ method: "POST" })
     // Streak credit (see scoreRound) only applies when this matches the
     // correct index — players who change their pick after locking still
     // get points for the new pick, but lose streak eligibility.
-    const { data: existing } = await supabaseAdmin
+    const { data: existing, error: readError } = await supabaseAdmin
       .from("players")
       .select("id, current_first_answer")
       .eq("room_id", room.id)
       .eq("session_id", data.sessionId)
       .maybeSingle();
+    if (readError) throw new Error("Could not confirm your player session");
+    if (!existing) throw new Error("Your player session is no longer in this game");
     const firstAnswer =
       existing?.current_first_answer ?? data.answerIndex;
     const { error } = await supabaseAdmin

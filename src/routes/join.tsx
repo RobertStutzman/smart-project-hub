@@ -1,19 +1,14 @@
-import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { useServerFn } from "@tanstack/react-start";
 import { joinRoom, updatePlayerAvatar } from "@/lib/rooms.functions";
-import {
-  getOrCreateSessionId,
-  loadPlayerSession,
-  savePlayerSession,
-} from "@/lib/player-session";
+import { getOrCreateSessionId, loadPlayerSession, savePlayerSession } from "@/lib/player-session";
 import { supabase } from "@/integrations/supabase/client";
 import { SelfieCapture } from "@/components/SelfieCapture";
 import { LegalFooter } from "@/components/LegalFooter";
 import { playFunnySoundById } from "@/lib/funny-sounds";
 import { useLobbyChatter } from "@/hooks/use-lobby-chatter";
-import { Link } from "@tanstack/react-router";
 
 const searchSchema = z.object({
   code: z.string().optional(),
@@ -62,6 +57,11 @@ function JoinRouteError({ error, reset }: { error: Error; reset: () => void }) {
 }
 
 type Step = "form" | "consent" | "selfie";
+const sanitizeCode = (value: string) =>
+  value
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "")
+    .slice(0, 4);
 
 function JoinPage() {
   const navigate = useNavigate();
@@ -69,13 +69,19 @@ function JoinPage() {
   const joinFn = useServerFn(joinRoom);
   const updateAvatarFn = useServerFn(updatePlayerAvatar);
 
-  const existing = typeof window !== "undefined" ? loadPlayerSession() : null;
-  const sanitizeCode = (v: string) =>
-    v.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
-  const [code, setCode] = useState(
-    sanitizeCode(search.code ?? existing?.roomCode ?? ""),
-  );
-  const [nickname, setNickname] = useState(existing?.nickname ?? "");
+  const [code, setCode] = useState(() => sanitizeCode(search.code ?? ""));
+  const [nickname, setNickname] = useState("");
+  const joinInFlight = useRef(false);
+  const selfieInFlight = useRef(false);
+
+  // Read saved data only after hydration. Prefer the new QR code over the old room.
+  useEffect(() => {
+    const existing = loadPlayerSession();
+    if (search.code !== undefined) setCode(sanitizeCode(search.code));
+    else if (existing) setCode((value) => value || existing.roomCode);
+    if (existing) setNickname((value) => value || existing.nickname);
+  }, [search.code]);
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>("form");
@@ -91,12 +97,14 @@ function JoinPage() {
 
   async function handleJoin(e: React.FormEvent) {
     e.preventDefault();
+    if (joinInFlight.current) return;
     setError(null);
     if (!canSubmit) {
       setFlash(true);
       window.setTimeout(() => setFlash(false), 1500);
       return;
     }
+    joinInFlight.current = true;
     setSubmitting(true);
     try {
       const sid = getOrCreateSessionId();
@@ -115,17 +123,19 @@ function JoinPage() {
     } catch (err) {
       setError((err as Error).message);
     } finally {
+      joinInFlight.current = false;
       setSubmitting(false);
     }
   }
 
-
   async function handleSelfie(blob: Blob) {
+    if (selfieInFlight.current) return;
+    selfieInFlight.current = true;
     try {
       const path = `${code}/${sessionId}-${Date.now()}.jpg`;
       const { error: upErr } = await supabase.storage
         .from("avatars")
-        .upload(path, blob, { contentType: "image/jpeg", upsert: true });
+        .upload(path, blob, { contentType: "image/jpeg" });
       if (upErr) throw upErr;
       const { data } = supabase.storage.from("avatars").getPublicUrl(path);
       await updateAvatarFn({
@@ -175,15 +185,17 @@ function JoinPage() {
 
             <form onSubmit={handleJoin} className="mt-8 flex flex-col gap-5">
               <div>
-                <label className="mb-2 block text-xs uppercase tracking-[0.2em] text-amber-200/70">
+                <label
+                  htmlFor="join-room-code"
+                  className="mb-2 block text-xs uppercase tracking-[0.2em] text-amber-200/70"
+                >
                   Room code
                 </label>
                 <input
+                  id="join-room-code"
                   value={code}
                   onChange={(e) => setCode(sanitizeCode(e.target.value))}
-                  onInput={(e) =>
-                    setCode(sanitizeCode((e.target as HTMLInputElement).value))
-                  }
+                  onInput={(e) => setCode(sanitizeCode((e.target as HTMLInputElement).value))}
                   inputMode="text"
                   autoCapitalize="characters"
                   autoComplete="off"
@@ -194,15 +206,17 @@ function JoinPage() {
                 />
               </div>
               <div>
-                <label className="mb-2 block text-xs uppercase tracking-[0.2em] text-amber-200/70">
+                <label
+                  htmlFor="join-nickname"
+                  className="mb-2 block text-xs uppercase tracking-[0.2em] text-amber-200/70"
+                >
                   Nickname
                 </label>
                 <input
+                  id="join-nickname"
                   value={nickname}
                   onChange={(e) => setNickname(e.target.value.slice(0, 20))}
-                  onInput={(e) =>
-                    setNickname((e.target as HTMLInputElement).value.slice(0, 20))
-                  }
+                  onInput={(e) => setNickname((e.target as HTMLInputElement).value.slice(0, 20))}
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck={false}
@@ -227,7 +241,10 @@ function JoinPage() {
               </div>
 
               {error && (
-                <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100"
+                >
                   {error}
                 </div>
               )}
@@ -242,14 +259,16 @@ function JoinPage() {
               >
                 {submitting ? "Joining…" : canSubmit ? "Next" : "Fill both fields"}
               </button>
-
             </form>
             <div className="mt-6 text-center text-xs text-amber-100/60">
-              All player slots full? <button
+              All player slots full?{" "}
+              <button
                 type="button"
                 onClick={() => navigate({ to: "/audience", search: { code: code || undefined } })}
                 className="font-semibold text-amber-200 underline underline-offset-2 hover:text-amber-100"
-              >Watch as audience</button>
+              >
+                Watch as audience
+              </button>
             </div>
           </div>
         ) : step === "consent" ? (
@@ -260,13 +279,17 @@ function JoinPage() {
               </span>
             </h1>
             <p className="mt-4 text-sm leading-relaxed text-amber-100/80">
-              Your selfie is shown to other players on the TV and leaderboard. We store it on our server for up to{" "}
-              <strong className="text-amber-200">24 hours</strong>, then it's automatically deleted.
+              Your selfie is shown to other players on the TV and leaderboard. We store it on our
+              server for up to <strong className="text-amber-200">24 hours</strong>, then it's
+              automatically deleted.
             </p>
             <p className="mt-3 text-sm leading-relaxed text-amber-100/80">
               You can skip it and play without a photo. By tapping{" "}
               <strong className="text-amber-200">Allow camera</strong>, you agree to our{" "}
-              <Link to="/legal/privacy" className="underline underline-offset-2 hover:text-amber-100">
+              <Link
+                to="/legal/privacy"
+                className="underline underline-offset-2 hover:text-amber-100"
+              >
                 Privacy Policy
               </Link>
               .

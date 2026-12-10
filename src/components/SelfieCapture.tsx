@@ -10,6 +10,7 @@ export function SelfieCapture({ onCapture, onSkip }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [snapshot, setSnapshot] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -30,7 +31,7 @@ export function SelfieCapture({ onCapture, onSkip }: Props) {
           await videoRef.current.play().catch(() => {});
         }
       } catch (e) {
-        setError((e as Error).message || "Camera unavailable");
+        if (!cancelled) setError((e as Error).message || "Camera unavailable");
       }
     }
     void start();
@@ -43,7 +44,7 @@ export function SelfieCapture({ onCapture, onSkip }: Props) {
 
   function snap() {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || !video.videoWidth || !video.videoHeight) return;
     const size = 320;
     const canvas = document.createElement("canvas");
     canvas.width = size;
@@ -71,21 +72,27 @@ export function SelfieCapture({ onCapture, onSkip }: Props) {
   return (
     <div className="flex flex-col items-center gap-4">
       <div className="relative aspect-square w-full max-w-xs overflow-hidden rounded-3xl border border-amber-300/30 bg-black shadow-[0_20px_60px_-20px_rgba(0,0,0,0.6)]">
+        <video
+          ref={videoRef}
+          playsInline
+          muted
+          onLoadedData={() => setReady(true)}
+          className={`h-full w-full -scale-x-100 object-cover ${snapshot || error ? "invisible" : ""}`}
+        />
         {error ? (
-          <div className="grid h-full place-items-center p-4 text-center text-sm text-amber-100/70">
+          <div
+            role="alert"
+            className="absolute inset-0 grid place-items-center p-4 text-center text-sm text-amber-100/70"
+          >
             {error}
           </div>
         ) : snapshot ? (
-          // eslint-disable-next-line jsx-a11y/alt-text
-          <img src={snapshot} className="h-full w-full object-cover" />
-        ) : (
-          <video
-            ref={videoRef}
-            playsInline
-            muted
-            className="h-full w-full -scale-x-100 object-cover"
+          <img
+            src={snapshot}
+            alt="Selfie preview"
+            className="absolute inset-0 h-full w-full object-cover"
           />
-        )}
+        ) : null}
       </div>
 
       <div className="flex w-full max-w-xs gap-2">
@@ -114,7 +121,7 @@ export function SelfieCapture({ onCapture, onSkip }: Props) {
             </button>
             <button
               onClick={snap}
-              disabled={!!error}
+              disabled={!ready || !!error}
               className="flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-to-b from-amber-300 to-amber-500 px-4 py-3 text-sm font-bold uppercase tracking-wider text-amber-950 shadow-[0_0_30px_oklch(0.85_0.18_85/0.35)] hover:brightness-110 disabled:opacity-40"
             >
               <Camera className="h-4 w-4" /> Capture

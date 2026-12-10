@@ -142,7 +142,7 @@ export const joinRoom = createServerFn({ method: "POST" })
   .inputValidator(
     z.object({
       roomCode: z.string().length(4).regex(/^[A-Z]+$/),
-      nickname: z.string().min(1).max(20),
+      nickname: z.string().trim().min(1).max(20),
       sessionId: z.string().min(8).max(128),
     }).parse,
   )
@@ -156,32 +156,23 @@ export const joinRoom = createServerFn({ method: "POST" })
     if (!room) throw new Error("Room not found");
     if (room.status === "ended") throw new Error("This game has ended.");
 
-    const { data: existing } = await supabaseAdmin
+    const { data: existing, error: playerReadError } = await supabaseAdmin
       .from("players")
       .select("id, score, streak_count, funny_sound_id")
       .eq("room_id", room.id)
       .eq("session_id", data.sessionId)
       .maybeSingle();
 
+    if (playerReadError) throw new Error("Could not check your player session. Try again.");
+
     if (existing) {
       // Reconnect: refresh nickname + heartbeat; backfill funny sound if missing.
-      let funnySoundId = (existing as { funny_sound_id: string | null }).funny_sound_id;
-      if (!funnySoundId) {
-        funnySoundId = await assignFunnySoundId(room.id);
-        await supabaseAdmin
-          .from("players")
-          .update({
-            nickname: data.nickname,
-            last_seen_at: new Date().toISOString(),
-            funny_sound_id: funnySoundId,
-          })
-          .eq("id", existing.id);
-      } else {
-        await supabaseAdmin
-          .from("players")
-          .update({ nickname: data.nickname, last_seen_at: new Date().toISOString() })
-          .eq("id", existing.id);
-      }
+      const funnySoundId = existing.funny_sound_id ?? await assignFunnySoundId(room.id);
+      const { error: reconnectError } = await supabaseAdmin
+        .from("players")
+        .update({ nickname: data.nickname, last_seen_at: new Date().toISOString(), funny_sound_id: funnySoundId })
+        .eq("id", existing.id);
+      if (reconnectError) throw new Error("Could not reconnect to the game. Try again.");
       return { roomId: room.id, playerId: existing.id, resumed: true, funnySoundId };
     }
 
@@ -192,17 +183,19 @@ export const joinRoom = createServerFn({ method: "POST" })
 
     // Determine team assignment if team mode is on (balance counts)
     let team: "red" | "blue" | null = null;
-    const { data: roomFull } = await supabaseAdmin
+    const { data: roomFull, error: teamModeError } = await supabaseAdmin
       .from("rooms")
       .select("team_mode")
       .eq("id", room.id)
       .maybeSingle();
+    if (teamModeError) throw new Error("Could not load this game’s settings. Try again.");
     if ((roomFull as { team_mode?: boolean } | null)?.team_mode) {
-      const { data: existingPlayers } = await supabaseAdmin
+      const { data: existingPlayers, error: teamReadError } = await supabaseAdmin
         .from("players")
         .select("team")
         .eq("room_id", room.id)
         .eq("is_audience", false);
+      if (teamReadError) throw new Error("Could not assign a team. Try again.");
       const red = (existingPlayers ?? []).filter((p) => (p as { team?: string }).team === "red").length;
       const blue = (existingPlayers ?? []).filter((p) => (p as { team?: string }).team === "blue").length;
       team = red <= blue ? "red" : "blue";
@@ -317,18 +310,19 @@ export const heartbeatPlayer = createServerFn({ method: "POST" })
     }).parse,
   )
   .handler(async ({ data }) => {
-    const { data: room } = await supabaseAdmin
+    const { data: room, error: roomError } = await supabaseAdmin
       .from("rooms")
       .select("id")
       .eq("room_code", data.roomCode)
       .maybeSingle();
-    if (!room) return { ok: false };
-    await supabaseAdmin
+    if (roomError || !room) return { ok: false, serverTimeMs: null };
+    const serverTimeMs = Date.now();
+    const { error } = await supabaseAdmin
       .from("players")
-      .update({ last_seen_at: new Date().toISOString() })
+      .update({ last_seen_at: new Date(serverTimeMs).toISOString() })
       .eq("room_id", room.id)
       .eq("session_id", data.sessionId);
-    return { ok: true };
+    return { ok: !error, serverTimeMs: error ? null : serverTimeMs };
   });
 
 export const heartbeatHost = createServerFn({ method: "POST" })

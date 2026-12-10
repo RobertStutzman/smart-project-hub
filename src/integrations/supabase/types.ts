@@ -763,6 +763,18 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      commit_question_result: {
+        Args: {
+          p_room_id: string
+          p_started_at: string
+          p_correct_index: number | null
+          p_players: Json
+          p_answered: number
+          p_correct: number
+          p_response_ms: number
+        }
+        Returns: boolean
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

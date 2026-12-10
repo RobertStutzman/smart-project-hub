@@ -19,65 +19,69 @@ function uuid() {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
-export function getOrCreateSessionId(storageKey = KEY): string {
-  if (typeof window === "undefined") return uuid();
-  try {
-    const raw = localStorage.getItem(storageKey);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed.sessionId) return parsed.sessionId;
-    }
-  } catch {
-    /* ignore */
-  }
-  return uuid();
+// Keeps client-side navigation working when embedded/private browsers deny storage.
+// Never writes this map during server rendering.
+const memoryFallback = new Map<string, HostSession | PlayerSession | null>();
+
+function validSession(value: unknown): value is HostSession {
+  if (typeof value !== "object" || value === null) return false;
+  const { sessionId, roomCode } = value as Partial<HostSession>;
+  return (
+    typeof sessionId === "string" &&
+    sessionId.length >= 8 &&
+    sessionId.length <= 128 &&
+    typeof roomCode === "string" &&
+    /^[A-Z]{4}$/.test(roomCode)
+  );
 }
 
-export function savePlayerSession(s: PlayerSession) {
+function readSession(key: string): HostSession | PlayerSession | null {
+  if (typeof window === "undefined") return null;
+  if (memoryFallback.has(key)) return memoryFallback.get(key) ?? null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    const value: unknown = raw ? JSON.parse(raw) : null;
+    return validSession(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSession(key: string, value: HostSession | PlayerSession | null) {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    if (value) window.localStorage.setItem(key, JSON.stringify(value));
+    else window.localStorage.removeItem(key);
+    memoryFallback.delete(key);
   } catch {
-    /* Storage can be blocked on some in-app browsers. Joining should still continue. */
+    memoryFallback.set(key, value);
   }
+}
+
+export function getOrCreateSessionId(storageKey = KEY): string {
+  return readSession(storageKey)?.sessionId ?? uuid();
+}
+
+export function savePlayerSession(session: PlayerSession) {
+  writeSession(KEY, session);
 }
 
 export function loadPlayerSession(): PlayerSession | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = localStorage.getItem(KEY);
-    return raw ? (JSON.parse(raw) as PlayerSession) : null;
-  } catch {
-    return null;
-  }
+  const session = readSession(KEY);
+  if (!session || !("nickname" in session) || typeof session.nickname !== "string") return null;
+  return session;
 }
 
 export function clearPlayerSession() {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.removeItem(KEY);
-  } catch {
-    /* ignore */
-  }
+  writeSession(KEY, null);
 }
 
-export function saveHostSession(s: HostSession) {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(HOST_KEY, JSON.stringify(s));
-  } catch {
-    /* Storage can be blocked on some browsers; the host room still exists server-side. */
-  }
+export function saveHostSession(session: HostSession) {
+  writeSession(HOST_KEY, session);
 }
 
 export function loadHostSession(): HostSession | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = localStorage.getItem(HOST_KEY);
-    return raw ? (JSON.parse(raw) as HostSession) : null;
-  } catch {
-    return null;
-  }
+  return readSession(HOST_KEY);
 }
 
 export function newId() {

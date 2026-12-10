@@ -19,6 +19,7 @@ import { AccessibilityToggle } from "@/components/AccessibilityToggle";
 import { PlayerWagerStage } from "@/components/play/PlayerWagerStage";
 import { PlayerVictoryScreen } from "@/components/play/PlayerVictoryScreen";
 import { t } from "@/lib/i18n";
+import { applyPlayerToStandings, estimateServerClockOffset, questionReadSecondsLeft } from "@/lib/player-sync";
 
 export const Route = createFileRoute("/play")({
   head: () => ({
@@ -125,6 +126,12 @@ type LobbyPlayer = {
 };
 
 
+const ROOM_STATE_COLUMNS =
+  "id, status, phase, current_category, current_question_text, current_answers, current_correct_index, current_explanation, question_started_at, question_duration_ms, dropped_indexes, is_paused, host_last_seen_at, wildcard, saboteur_session_id, glitch_active_until, glitch_used, round_number, sudden_death_session_ids, asym_format, asym_prompt, asym_source_session_id, asym_submissions, asym_votes, asym_phase_ends_at";
+
+const PLAYER_STATE_COLUMNS =
+  "id, session_id, nickname, avatar_url, score, streak_count, is_audience, current_answer, current_answer_locked_at, current_round_score, last_answer_correct, used_2x, pending_2x, correct_count, wrong_count, fastest_count, best_streak, total_response_ms, answered_count, final_wager, final_answer, final_locked_at, comeback_bonus, team";
+
 function PlayPage() {
   const navigate = useNavigate();
   const heartbeatFn = useServerFn(heartbeatPlayer);
@@ -144,27 +151,17 @@ function PlayPage() {
   const [me, setMe] = useState<Me | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
+  const [connectionError, setConnectionError] = useState(false);
+  const [connectionAttempt, setConnectionAttempt] = useState(0);
   const [eliminatedFlash, setEliminatedFlash] = useState(false);
   const [wrongFlash, setWrongFlash] = useState(false);
   const wrongFlashFiredRef = useRef<string | null>(null);
+  const [answerError, setAnswerError] = useState(false);
+  const answerInFlight = useRef(false);
   const [wagerDraft, setWagerDraft] = useState<number>(0);
   const lastDroppedSig = useRef("");
   const [wrongPicks, setWrongPicks] = useState<number[]>([]);
   const wrongPicksQuestionRef = useRef<string | null>(null);
-
-  // Compute and apply a server-clock offset from a freshly-received row's
-  // host_last_seen_at (server-written ISO). Guards against device clock skew
-  // which would otherwise leave the "reading" lead-in stuck on and the
-  // answer tiles greyed out / disabled.
-  const applyServerOffset = (hostLastSeenAt?: string | null) => {
-    if (!hostLastSeenAt) return;
-    const serverMs = Date.parse(hostLastSeenAt);
-    if (!Number.isFinite(serverMs)) return;
-    const localMs = Date.now();
-    // Only trust recent heartbeats (host alive within ~30s by local clock).
-    if (Math.abs(localMs - serverMs) > 5 * 60 * 1000) return;
-    setServerOffsetMs(serverMs - localMs);
-  };
 
   useEffect(() => {
     const s = loadPlayerSession();
@@ -178,99 +175,138 @@ function PlayPage() {
   useEffect(() => {
     if (!session) return;
     let cancelled = false;
+    let channel: ReturnType<typeof supabase.channel> | undefined;
+
+    setConnectionError(false);
 
     const fetchAll = async () => {
-      const { data: r } = await supabase
+      const { data: r, error: roomError } = await supabase
         .from("rooms")
         .select(
-          "id, status, phase, current_category, current_question_text, current_answers, current_correct_index, current_explanation, question_started_at, question_duration_ms, dropped_indexes, is_paused, host_last_seen_at, wildcard, saboteur_session_id, glitch_active_until, glitch_used, round_number, sudden_death_session_ids, asym_format, asym_prompt, asym_source_session_id, asym_submissions, asym_votes, asym_phase_ends_at",
+          ROOM_STATE_COLUMNS,
         )
         .eq("room_code", session.roomCode)
         .maybeSingle();
       if (cancelled) return;
+      if (roomError) throw roomError;
       if (!r) {
         clearPlayerSession();
         navigate({ to: "/join" });
         return;
       }
-      setRoom(r as RoomState);
-      applyServerOffset((r as RoomState).host_last_seen_at);
-      const { data: p } = await supabase
+      const { data: p, error: playerError } = await supabase
         .from("players")
         .select(
-          "id, session_id, nickname, avatar_url, score, streak_count, is_audience, current_answer, current_answer_locked_at, current_round_score, last_answer_correct, used_2x, pending_2x, correct_count, wrong_count, fastest_count, best_streak, total_response_ms, answered_count, final_wager, final_answer, final_locked_at, comeback_bonus, team",
+          PLAYER_STATE_COLUMNS,
         )
         .eq("room_id", r.id)
         .eq("session_id", session.sessionId)
         .maybeSingle();
       if (cancelled) return;
-      if (p) setMe(p as Me);
+      if (playerError) throw playerError;
+      if (!p) {
+        clearPlayerSession();
+        navigate({ to: "/join", search: { code: session.roomCode } });
+        return;
+      }
+
+      const roomId = r.id;
+      setRoom(r as RoomState);
+      setMe(p as Me);
+      setConnectionError(false);
+
+      let playerRevision = 0;
+      let meRevision = 0;
+      let roomRevision = 0;
+      const loadAllPlayers = async () => {
+        const revision = playerRevision;
+        const { data: rows } = await supabase
+          .from("players")
+          .select("id, session_id, nickname, avatar_url, score, current_answer")
+          .eq("room_id", roomId)
+          .eq("is_audience", false)
+          .order("score", { ascending: true });
+        if (!cancelled && revision === playerRevision && rows) {
+          setAllPlayers(rows as LobbyPlayer[]);
+        }
+      };
+
+      channel = supabase
+        .channel(`play-${roomId}`)
+        .on(
+          "postgres_changes",
+          { event: "UPDATE", schema: "public", table: "rooms", filter: `id=eq.${roomId}` },
+          (payload) => {
+            if (cancelled) return;
+            roomRevision++;
+            setRoom(payload.new as RoomState);
+          },
+        )
+        .on(
+          "postgres_changes",
+          { event: "INSERT", schema: "public", table: "players", filter: `room_id=eq.${roomId}` },
+          applyPlayerChange,
+        )
+        .on(
+          "postgres_changes",
+          { event: "UPDATE", schema: "public", table: "players", filter: `room_id=eq.${roomId}` },
+          applyPlayerChange,
+        )
+        .subscribe((status) => {
+          if (cancelled || status !== "SUBSCRIBED") return;
+          // Reconcile any changes missed before subscribing or while disconnected.
+          void loadAllPlayers();
+          const revision = roomRevision;
+          const ownRevision = meRevision;
+          void (async () => {
+            const { data: currentPlayer } = await supabase
+              .from("players")
+              .select(PLAYER_STATE_COLUMNS)
+              .eq("room_id", roomId)
+              .eq("session_id", session.sessionId)
+              .maybeSingle();
+            if (!cancelled && currentPlayer && ownRevision === meRevision) setMe(currentPlayer as Me);
+          })();
+          void (async () => {
+            const { data: currentRoom } = await supabase
+              .from("rooms").select(ROOM_STATE_COLUMNS).eq("id", roomId).maybeSingle();
+            if (!cancelled && currentRoom && revision === roomRevision) setRoom(currentRoom as RoomState);
+          })();
+        });
+
+      function applyPlayerChange({ new: row }: { new: Record<string, unknown> }) {
+        if (cancelled || row.room_id !== roomId) return;
+        const next = row as unknown as Me & LobbyPlayer;
+        playerRevision++;
+        if (next.session_id === session?.sessionId) {
+          meRevision++;
+          setMe(next);
+        }
+        setAllPlayers((prev) => applyPlayerToStandings(prev, next));
+      }
     };
 
-    void fetchAll();
+    void fetchAll().catch(() => {
+      if (!cancelled) setConnectionError(true);
+    });
 
-    const loadAllPlayers = async () => {
-      const { data: r2 } = await supabase
-        .from("rooms")
-        .select("id")
-        .eq("room_code", session.roomCode)
-        .maybeSingle();
-      if (!r2) return;
-      const { data: rows } = await supabase
-        .from("players")
-        .select("id, session_id, nickname, avatar_url, score, current_answer")
-        .eq("room_id", r2.id)
-        .eq("is_audience", false)
-        .order("score", { ascending: true });
-      if (!cancelled && rows) setAllPlayers(rows as LobbyPlayer[]);
+    const syncClock = async () => {
+      const sentAt = Date.now();
+      try {
+        const result = await heartbeatFn({
+          data: { roomCode: session.roomCode, sessionId: session.sessionId },
+        });
+        const receivedAt = Date.now();
+        if (!cancelled && result.ok && typeof result.serverTimeMs === "number") {
+          const offset = estimateServerClockOffset(sentAt, receivedAt, result.serverTimeMs);
+          if (offset !== null) setServerOffsetMs(offset);
+        }
+      } catch {
+        // Preserve the last valid clock offset when temporarily offline.
+      }
     };
-
-    void loadAllPlayers();
-
-    const channel = supabase
-      .channel(`play-${session.roomCode}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "rooms", filter: `room_code=eq.${session.roomCode}` },
-        (payload) => {
-          if (payload.new) {
-            const next = payload.new as RoomState;
-            setRoom(next);
-            applyServerOffset(next.host_last_seen_at);
-          }
-        },
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "players" },
-        (payload) => {
-          const next = payload.new as (Me & { session_id: string; is_audience?: boolean }) | null;
-          if (!next) return;
-          if (next.session_id === session.sessionId) setMe(next);
-          // Apply incremental update to allPlayers instead of refetching the whole list
-          if (!next.is_audience) {
-            setAllPlayers((prev) => {
-              const idx = prev.findIndex((p) => p.id === next.id);
-              if (idx === -1) {
-                // New player joined — fall back to a full refresh
-                void loadAllPlayers();
-                return prev;
-              }
-              const copy = prev.slice();
-              copy[idx] = { ...copy[idx], ...next } as LobbyPlayer;
-              return copy.sort((a, b) => a.score - b.score);
-            });
-          }
-        },
-
-      )
-      .subscribe();
-
-    const heartbeat = setInterval(() => {
-      heartbeatFn({
-        data: { roomCode: session.roomCode, sessionId: session.sessionId },
-      }).catch(() => {});
-    }, 15000);
+    void syncClock();
+    const heartbeat = setInterval(() => void syncClock(), 15000);
 
     // Stable clock — always ticks while mounted. Used by the question read /
     // countdown logic; phone never plays background music.
@@ -279,11 +315,11 @@ function PlayPage() {
 
     return () => {
       cancelled = true;
-      void supabase.removeChannel(channel);
+      if (channel) void supabase.removeChannel(channel);
       clearInterval(heartbeat);
       clearInterval(tick);
     };
-  }, [session, heartbeatFn, navigate]);
+  }, [session, heartbeatFn, navigate, connectionAttempt]);
 
   // Stop any music that might have been started by an older build when leaving.
   useEffect(() => {
@@ -342,29 +378,38 @@ function PlayPage() {
     }
   }, [room?.phase, me?.score, me?.final_locked_at]);
 
+  useEffect(() => {
+    setAnswerError(false);
+  }, [room?.phase, room?.question_started_at]);
+
   if (!session || !room) {
     return (
-      <main className="grid min-h-screen place-items-center bg-background text-white/75">
-        Loading…
+      <main className="grid min-h-screen place-items-center bg-background px-6 text-center text-white/75">
+        {connectionError ? (
+          <div role="alert">
+            <p>Couldn’t connect to the game. Your place is saved.</p>
+            <button
+              onClick={() => setConnectionAttempt((attempt) => attempt + 1)}
+              className="mt-4 rounded-full bg-white/15 px-5 py-3 font-semibold text-white"
+            >
+              Try again
+            </button>
+          </div>
+        ) : "Loading…"}
       </main>
     );
   }
 
-  const hostStale = now - new Date(room.host_last_seen_at).getTime() > 15000;
+  // Use the server clock for every server-written timestamp, including host liveness.
+  const serverNow = now + serverOffsetMs;
+  const hostStale = serverNow - Date.parse(room.host_last_seen_at) > 15000;
   const paused = room.is_paused || hostStale;
   const isAudience = me?.is_audience ?? false;
 
   const startMs = room.question_started_at
     ? new Date(room.question_started_at).getTime()
     : 0;
-  // Use server-adjusted clock so device clock skew can't lock the tiles.
-  const serverNow = now + serverOffsetMs;
-  const rawReadSecondsLeft = room.question_started_at
-    ? Math.max(0, (startMs - serverNow) / 1000)
-    : 0;
-  // Belt-and-suspenders: lead-in is at most ~6s. If we think it's > 10s,
-  // assume our offset is wrong and unlock the tiles.
-  const readSecondsLeft = rawReadSecondsLeft > 10 ? 0 : rawReadSecondsLeft;
+  const readSecondsLeft = questionReadSecondsLeft(startMs, serverNow);
   const reading = readSecondsLeft > 0 && room.phase === "question";
   const remainingS = room.question_started_at
     ? Math.max(0, room.question_duration_ms / 1000 - Math.max(0, (serverNow - startMs) / 1000))
@@ -381,7 +426,7 @@ function PlayPage() {
   const leaderSessionId = rankedAsc.length ? rankedAsc[rankedAsc.length - 1].session_id : null;
   const iAmLeader = leaderSessionId === session?.sessionId;
   const glitchActive =
-    !!room.glitch_active_until && new Date(room.glitch_active_until).getTime() > now;
+    !!room.glitch_active_until && new Date(room.glitch_active_until).getTime() > serverNow;
   const buttonsScrambled = iAmLeader && glitchActive;
 
   const toggleAudience = async () => {
@@ -413,7 +458,9 @@ function PlayPage() {
   };
 
   const pick = async (i: 0 | 1 | 2 | 3) => {
-    if (!session) return;
+    if (!session || answerInFlight.current) return;
+    answerInFlight.current = true;
+    setAnswerError(false);
     // Re-picks allowed until time expires or the tile is auto-dropped.
     // First pick is preserved server-side for streak fairness.
 
@@ -421,18 +468,21 @@ function PlayPage() {
     const correctIdx = room?.current_correct_index;
     const isWrong =
       typeof correctIdx === "number" && correctIdx >= 0 && i !== correctIdx;
-    if (isWrong) {
-      setWrongPicks((prev) => (prev.includes(i) ? prev : [...prev, i]));
-      Haptics.wrong();
-      play("wrong");
-    }
     try {
       await lockFn({
         data: { roomCode: session.roomCode, sessionId: session.sessionId, answerIndex: i },
       });
-      if (!isWrong) Haptics.lock();
+      if (isWrong) {
+        setWrongPicks((prev) => (prev.includes(i) ? prev : [...prev, i]));
+        Haptics.wrong();
+        play("wrong");
+      } else {
+        Haptics.lock();
+      }
     } catch {
-      /* ignore */
+      setAnswerError(true);
+    } finally {
+      answerInFlight.current = false;
     }
   };
 
@@ -491,6 +541,12 @@ function PlayPage() {
             {t("leave")}
           </button>
         </header>
+
+        {room.phase === "question" && answerError && (
+          <p role="alert" className="rounded-lg bg-rose-950 px-3 py-2 text-center text-sm text-white">
+            Answer not saved. Try again if time is left.
+          </p>
+        )}
 
         <div className="rounded-2xl border border-white/20 bg-white/10 p-4 backdrop-blur">
           <div className="flex items-end justify-between gap-3">
@@ -987,6 +1043,7 @@ function PlayPage() {
                 roomCode={session.roomCode}
                 submissions={room.asym_submissions ?? {}}
                 endsAt={room.asym_phase_ends_at}
+                serverNow={serverNow}
                 submitFn={submitAsymEntryFn}
               />
             ) : room.phase === "asym_vote" && room.asym_format ? (
@@ -998,6 +1055,7 @@ function PlayPage() {
                 submissions={room.asym_submissions ?? {}}
                 votes={room.asym_votes ?? {}}
                 endsAt={room.asym_phase_ends_at}
+                serverNow={serverNow}
                 allPlayers={allPlayers}
                 roomCode={session.roomCode}
                 voteFn={submitAsymVoteFn}
@@ -1173,25 +1231,15 @@ function LobbyWaitingCard({ nickname, avatarUrl, playerCount }: { nickname: stri
 
 // ── Asymmetry input forms ──────────────────────────────────────────────
 
-function useAsymCountdown(endsAt: string | null): number {
-  const [n, setN] = useState(() => calcAsym(endsAt));
-  useEffect(() => {
-    setN(calcAsym(endsAt));
-    if (!endsAt) return;
-    const id = window.setInterval(() => setN(calcAsym(endsAt)), 250);
-    return () => window.clearInterval(id);
-  }, [endsAt]);
-  return n;
-}
-function calcAsym(endsAt: string | null): number {
+function asymSecondsLeft(endsAt: string | null, serverNow: number): number {
   if (!endsAt) return 0;
-  return Math.max(0, Math.ceil((new Date(endsAt).getTime() - Date.now()) / 1000));
+  return Math.max(0, Math.ceil((Date.parse(endsAt) - serverNow) / 1000));
 }
 
 type AsymSub = { text?: string; choice?: "agree" | "disagree"; statements?: string[]; lieIndex?: number };
 
 function AsymSubmitForm({
-  fmt, prompt, sessionId, sourceSessionId, roomCode, submissions, endsAt, submitFn,
+  fmt, prompt, sessionId, sourceSessionId, roomCode, submissions, endsAt, serverNow, submitFn,
 }: {
   fmt: AsymFormat;
   prompt: string;
@@ -1200,9 +1248,10 @@ function AsymSubmitForm({
   roomCode: string;
   submissions: Record<string, AsymSub>;
   endsAt: string | null;
+  serverNow: number;
   submitFn: (args: { data: { roomCode: string; sessionId: string; payload: AsymSub } }) => Promise<unknown>;
 }) {
-  const secs = useAsymCountdown(endsAt);
+  const secs = asymSecondsLeft(endsAt, serverNow);
   const already = !!submissions[sessionId];
   const [text, setText] = useState("");
   const [choice, setChoice] = useState<"agree" | "disagree" | null>(null);
@@ -1321,7 +1370,7 @@ function AsymSubmitForm({
 }
 
 function AsymVoteForm({
-  fmt, prompt, sessionId, sourceSessionId, submissions, votes, endsAt, allPlayers, roomCode, voteFn,
+  fmt, prompt, sessionId, sourceSessionId, submissions, votes, endsAt, serverNow, allPlayers, roomCode, voteFn,
 }: {
   fmt: AsymFormat;
   prompt: string;
@@ -1330,11 +1379,12 @@ function AsymVoteForm({
   submissions: Record<string, AsymSub>;
   votes: Record<string, string | number>;
   endsAt: string | null;
+  serverNow: number;
   allPlayers: LobbyPlayer[];
   roomCode: string;
   voteFn: (args: { data: { roomCode: string; sessionId: string; vote: string | number } }) => Promise<unknown>;
 }) {
-  const secs = useAsymCountdown(endsAt);
+  const secs = asymSecondsLeft(endsAt, serverNow);
   const myVote = votes[sessionId];
   const [busy, setBusy] = useState(false);
 
