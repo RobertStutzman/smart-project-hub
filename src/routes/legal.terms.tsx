@@ -11,7 +11,9 @@ export function LegalShell({ title, children }: { title: string; children: React
       }}
     >
       <div className="relative mx-auto max-w-2xl px-6 py-12">
-        <Link to="/" className="text-sm text-amber-200/70 hover:text-amber-100">← Home</Link>
+        <Link to="/" className="text-sm text-amber-200/70 hover:text-amber-100">
+          ← Home
+        </Link>
         <h1 className="mt-6 font-display text-4xl font-black tracking-tight">
           <span className="bg-gradient-to-b from-amber-200 via-amber-300 to-amber-500 bg-clip-text text-transparent">
             {title}
@@ -21,9 +23,15 @@ export function LegalShell({ title, children }: { title: string; children: React
           {children}
         </div>
         <div className="mt-12 flex gap-4 text-xs uppercase tracking-[0.2em] text-amber-200/50">
-          <Link to="/legal/terms" className="hover:text-amber-200">Terms</Link>
-          <Link to="/legal/privacy" className="hover:text-amber-200">Privacy</Link>
-          <Link to="/legal/contact" className="hover:text-amber-200">Contact</Link>
+          <Link to="/legal/terms" className="hover:text-amber-200">
+            Terms
+          </Link>
+          <Link to="/legal/privacy" className="hover:text-amber-200">
+            Privacy
+          </Link>
+          <Link to="/legal/contact" className="hover:text-amber-200">
+            Contact
+          </Link>
         </div>
       </div>
     </main>
@@ -46,8 +54,8 @@ function TermsPage() {
       <p className="text-sm text-amber-200/60">Last updated: June 8, 2026</p>
 
       <p>
-        Welcome to Beat the Drop Trivia ("the Service"). By accessing or using the Service you
-        agree to these Terms. If you don't agree, please don't use the Service.
+        Welcome to Beat the Drop Trivia ("the Service"). By accessing or using the Service you agree
+        to these Terms. If you don't agree, please don't use the Service.
       </p>
 
       <h2>1. The Service</h2>
@@ -58,38 +66,37 @@ function TermsPage() {
 
       <h2>2. Eligibility</h2>
       <p>
-        The Service is intended for a general audience. If you are under the age of majority in
-        your jurisdiction, you may only use the Service with the involvement of a parent or
-        guardian.
+        The Service is intended for a general audience. If you are under the age of majority in your
+        jurisdiction, you may only use the Service with the involvement of a parent or guardian.
       </p>
 
       <h2>3. Acceptable use</h2>
       <ul>
-        <li>Don't pick nicknames or upload selfies that are harassing, hateful, sexual, or unlawful.</li>
+        <li>
+          Don't pick nicknames or upload selfies that are harassing, hateful, sexual, or unlawful.
+        </li>
         <li>Don't try to disrupt games, cheat, scrape, or attack the Service.</li>
         <li>Don't impersonate other people or pretend to be a host you aren't.</li>
       </ul>
-      <p>
-        We can remove content, kick players, or block access at any time at our discretion.
-      </p>
+      <p>We can remove content, kick players, or block access at any time at our discretion.</p>
 
       <h2>4. User content</h2>
       <p>
-        You keep ownership of the nickname and selfie you submit. You grant us a limited license
-        to display them inside the game session and on the leaderboard while the game is being
-        played. Selfies are deleted automatically within 24 hours (see the Privacy Policy).
+        You keep ownership of the nickname and selfie you submit. You grant us a limited license to
+        display them inside the game session and on the leaderboard while the game is being played.
+        Selfies are deleted automatically within 24 hours (see the Privacy Policy).
       </p>
 
       <h2>5. No warranty</h2>
       <p>
-        The Service is provided "as is" without warranties of any kind. We don't guarantee it
-        will be uninterrupted, error-free, or available at any particular time.
+        The Service is provided "as is" without warranties of any kind. We don't guarantee it will
+        be uninterrupted, error-free, or available at any particular time.
       </p>
 
       <h2>6. Limitation of liability</h2>
       <p>
-        To the maximum extent permitted by law, we are not liable for any indirect, incidental,
-        or consequential damages arising from your use of the Service.
+        To the maximum extent permitted by law, we are not liable for any indirect, incidental, or
+        consequential damages arising from your use of the Service.
       </p>
 
       <h2>7. Changes</h2>

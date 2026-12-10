@@ -37,7 +37,15 @@ function Avatar({ p, size }: { p: Player; size: string }) {
   );
 }
 
-function Stat({ label, value, accent }: { label: string; value: string | number; accent?: string }) {
+function Stat({
+  label,
+  value,
+  accent,
+}: {
+  label: string;
+  value: string | number;
+  accent?: string;
+}) {
   return (
     <div className="flex flex-col items-center rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 backdrop-blur">
       <div className={`font-mono text-3xl font-black ${accent ?? "text-white"}`}>{value}</div>
@@ -54,9 +62,7 @@ export function WinnerSpotlight({ players, children }: Props) {
   const runners = live.slice(1, 3);
   const accuracy =
     winner && winner.correct_count + winner.wrong_count > 0
-      ? Math.round(
-          (winner.correct_count / (winner.correct_count + winner.wrong_count)) * 100,
-        )
+      ? Math.round((winner.correct_count / (winner.correct_count + winner.wrong_count)) * 100)
       : 0;
 
   return (
@@ -155,9 +161,7 @@ export function WinnerSpotlight({ players, children }: Props) {
                         <Avatar p={p} size="h-14 w-14" />
                         <div
                           className={`absolute -bottom-1 left-1/2 grid h-6 w-6 -translate-x-1/2 place-items-center rounded-full font-display text-[11px] font-black ${
-                            i === 0
-                              ? "bg-zinc-200 text-zinc-900"
-                              : "bg-orange-400 text-orange-950"
+                            i === 0 ? "bg-zinc-200 text-zinc-900" : "bg-orange-400 text-orange-950"
                           }`}
                         >
                           {i + 2}

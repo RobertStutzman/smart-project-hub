@@ -70,7 +70,9 @@ export function IntroStage({ players, onDone }: Props) {
     // production browsers — just a sparse object we read in tests.
     const marks: Record<string, number> = {};
     (window as unknown as { __introTimings?: Record<string, number> }).__introTimings = marks;
-    const mark = (name: string) => { marks[name] = performance.now() - t0; };
+    const mark = (name: string) => {
+      marks[name] = performance.now() - t0;
+    };
     mark("mount");
 
     let cancelled = false;
@@ -78,7 +80,7 @@ export function IntroStage({ players, onDone }: Props) {
     let lastStep: Step = "title";
     let lastDigit: 3 | 2 | 1 = 3;
     let firedHereWeGo = false;
-    let firedDigitVoice: Record<3 | 2 | 1, boolean> = { 3: false, 2: false, 1: false };
+    const firedDigitVoice: Record<3 | 2 | 1, boolean> = { 3: false, 2: false, 1: false };
     let firedGoWhoosh = false;
     let firedDone = false;
 
@@ -160,9 +162,12 @@ export function IntroStage({ players, onDone }: Props) {
     const maxStingers = Math.min(players.length, 8);
     for (let i = 0; i < maxStingers; i++) {
       stingerTimers.push(
-        window.setTimeout(() => {
-          if (!cancelled) playWalkOnStinger(i);
-        }, 520 + i * 80),
+        window.setTimeout(
+          () => {
+            if (!cancelled) playWalkOnStinger(i);
+          },
+          520 + i * 80,
+        ),
       );
     }
 

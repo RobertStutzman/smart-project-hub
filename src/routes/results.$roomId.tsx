@@ -77,9 +77,7 @@ function ResultsPage() {
           <div className="mt-20 text-center text-white/50">No results yet.</div>
         ) : (
           <>
-            {teams && (
-              <TeamResultBanner teams={teams} />
-            )}
+            {teams && <TeamResultBanner teams={teams} />}
 
             {winner && (
               <div className="mt-10 flex flex-col items-center gap-3">
@@ -98,7 +96,9 @@ function ResultsPage() {
                   </div>
                 )}
                 <div className="font-display text-4xl font-black">{winner.nickname}</div>
-                <div className="font-mono text-2xl text-amber-300">{winner.score.toLocaleString()} pts</div>
+                <div className="font-mono text-2xl text-amber-300">
+                  {winner.score.toLocaleString()} pts
+                </div>
               </div>
             )}
 
@@ -129,7 +129,9 @@ function ResultsPage() {
                     )}
                     {p.nickname}
                   </div>
-                  <div className="text-xs text-white/40">{p.correct_count} ✓ · {p.best_streak}🔥</div>
+                  <div className="text-xs text-white/40">
+                    {p.correct_count} ✓ · {p.best_streak}🔥
+                  </div>
                   <div className="w-20 text-right font-mono font-bold text-amber-300">
                     {p.score.toLocaleString()}
                   </div>
@@ -147,11 +149,7 @@ function ResultsPage() {
   );
 }
 
-function TeamResultBanner({
-  teams,
-}: {
-  teams: ReturnType<typeof computeTeamStandings>;
-}) {
+function TeamResultBanner({ teams }: { teams: ReturnType<typeof computeTeamStandings> }) {
   const { red, blue, winner, metric, tie } = teams;
   const winLabel = winner ? `${teamLabel(winner)} team wins` : tie ? "Teams tied" : "";
 
@@ -166,9 +164,7 @@ function TeamResultBanner({
   }) => (
     <div
       className={`flex-1 rounded-2xl border p-4 text-center transition ${
-        team === "red"
-          ? "border-rose-400/40 bg-rose-500/10"
-          : "border-sky-400/40 bg-sky-500/10"
+        team === "red" ? "border-rose-400/40 bg-rose-500/10" : "border-sky-400/40 bg-sky-500/10"
       } ${isWinner ? "ring-2 ring-amber-300/70 shadow-[0_0_50px_oklch(0.85_0.18_85/0.35)]" : ""}`}
     >
       <div

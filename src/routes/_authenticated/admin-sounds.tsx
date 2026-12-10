@@ -38,11 +38,7 @@ import {
   previewAnnouncerLine,
   WELCOME_LINES,
 } from "@/lib/announcer.functions";
-import {
-  HOST_MOMENTS,
-  bakedCount,
-  type HostMomentMeta,
-} from "@/lib/host-moments";
+import { HOST_MOMENTS, bakedCount, type HostMomentMeta } from "@/lib/host-moments";
 
 export const Route = createFileRoute("/_authenticated/admin-sounds")({
   component: SoundsPage,
@@ -62,7 +58,8 @@ const EVENT_LABELS: Record<SoundEvent, string> = {
 };
 
 const SAFE_PERSONA_BATCH_LIMIT = 5;
-const TRANSIENT_ERROR_RE = /load failed|failed to fetch|network|timeout|timed out|429|408|500|502|503|504/i;
+const TRANSIENT_ERROR_RE =
+  /load failed|failed to fetch|network|timeout|timed out|429|408|500|502|503|504/i;
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -114,11 +111,7 @@ function SoundsPage() {
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      const [f, c, e] = await Promise.all([
-        listFoldersFn(),
-        listClipsFn(),
-        listEventsFn(),
-      ]);
+      const [f, c, e] = await Promise.all([listFoldersFn(), listClipsFn(), listEventsFn()]);
       setFolders(f.folders);
       setClips(c.clips);
       setEvents(e.assignments);
@@ -144,14 +137,11 @@ function SoundsPage() {
       <div className="mx-auto max-w-6xl px-6 py-10">
         <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <div className="text-xs uppercase tracking-[0.3em] text-muted-foreground">
-              Admin
-            </div>
+            <div className="text-xs uppercase tracking-[0.3em] text-muted-foreground">Admin</div>
             <h1 className="mt-1 text-4xl font-bold">Soundboard</h1>
             <p className="mt-2 max-w-xl text-sm text-muted-foreground">
-              Organize clips in folders, then assign one clip per game event.
-              Mark clips as audience-playable to expose them as buttons on
-              audience phones.
+              Organize clips in folders, then assign one clip per game event. Mark clips as
+              audience-playable to expose them as buttons on audience phones.
             </p>
           </div>
           <Link
@@ -265,9 +255,10 @@ function EventsPanel({
 
   async function handleGeneratePersona() {
     const missing = personaStats ? personaStats.total - personaStats.baked : null;
-    const msg = missing != null
-      ? `Bake ${missing} missing Vox catchphrase${missing === 1 ? "" : "s"}? These are the host's hype lines ("Lock in!", "Fingers on buzzers!", round transitions) — NOT question reads. Already-baked lines are skipped. Calls ElevenLabs — takes ~1 minute.`
-      : `Pre-bake the Vox catchphrases (host hype lines, not question reads)? Already-baked are skipped. Calls ElevenLabs once per missing line. ~1 minute.`;
+    const msg =
+      missing != null
+        ? `Bake ${missing} missing Vox catchphrase${missing === 1 ? "" : "s"}? These are the host's hype lines ("Lock in!", "Fingers on buzzers!", round transitions) — NOT question reads. Already-baked lines are skipped. Calls ElevenLabs — takes ~1 minute.`
+        : `Pre-bake the Vox catchphrases (host hype lines, not question reads)? Already-baked are skipped. Calls ElevenLabs once per missing line. ~1 minute.`;
     if (!window.confirm(msg)) return;
     setGeneratingPersona(true);
     const remaining = missing ?? 0;
@@ -317,9 +308,10 @@ function EventsPanel({
 
   async function handleGeneratePersonaAdult() {
     const missing = personaAdultStats ? personaAdultStats.total - personaAdultStats.baked : null;
-    const msg = missing != null
-      ? `Bake ${missing} missing ADULT Vox catchphrase${missing === 1 ? "" : "s"}? Uses the SAME Elf voice as standard — only the raunchy line pool changes. Already-baked lines are skipped. Calls ElevenLabs — takes several minutes.`
-      : `Pre-bake the ADULT Vox catchphrases (raunchy Elf lines, adult mode only). Already-baked are skipped. Calls ElevenLabs once per missing line.`;
+    const msg =
+      missing != null
+        ? `Bake ${missing} missing ADULT Vox catchphrase${missing === 1 ? "" : "s"}? Uses the SAME Elf voice as standard — only the raunchy line pool changes. Already-baked lines are skipped. Calls ElevenLabs — takes several minutes.`
+        : `Pre-bake the ADULT Vox catchphrases (raunchy Elf lines, adult mode only). Already-baked are skipped. Calls ElevenLabs once per missing line.`;
     if (!window.confirm(msg)) return;
     setGeneratingPersonaAdult(true);
     const remaining = missing ?? 0;
@@ -404,7 +396,9 @@ function EventsPanel({
       const stdFailed = new Set<string>();
       while (stdSafety++ < 400) {
         const r = await retryTransient(() =>
-          generatePersonaFn({ data: { limit: SAFE_PERSONA_BATCH_LIMIT, excludeSlots: Array.from(stdFailed) } }),
+          generatePersonaFn({
+            data: { limit: SAFE_PERSONA_BATCH_LIMIT, excludeSlots: Array.from(stdFailed) },
+          }),
         );
         stdGen += r.generated;
         for (const s of r.failedSlots) stdFailed.add(s);
@@ -423,7 +417,9 @@ function EventsPanel({
       const adFailed = new Set<string>();
       while (adSafety++ < 400) {
         const r = await retryTransient(() =>
-          generatePersonaAdultFn({ data: { limit: SAFE_PERSONA_BATCH_LIMIT, excludeSlots: Array.from(adFailed) } }),
+          generatePersonaAdultFn({
+            data: { limit: SAFE_PERSONA_BATCH_LIMIT, excludeSlots: Array.from(adFailed) },
+          }),
         );
         adGen += r.generated;
         for (const s of r.failedSlots) adFailed.add(s);
@@ -435,7 +431,9 @@ function EventsPanel({
       setPersonaAdultProgress(null);
       await loadPersonaAdultStats();
 
-      toast.success(`🔥 Done! Baked ${stdGen} standard + ${adGen} adult Elf lines.`, { id: toastId });
+      toast.success(`🔥 Done! Baked ${stdGen} standard + ${adGen} adult Elf lines.`, {
+        id: toastId,
+      });
       await onChange();
     } catch (err) {
       toast.error(friendlyBakeError(err), { id: toastId });
@@ -450,9 +448,10 @@ function EventsPanel({
     const totalF = personaAdultStats?.totalFemale ?? 0;
     const bakedF = personaAdultStats?.bakedFemale ?? 0;
     const missing = Math.max(0, totalF - bakedF);
-    const msg = missing > 0
-      ? `Bake ${missing} missing SASHA (adult female co-host) line${missing === 1 ? "" : "s"}? Uses ElevenLabs Jessica voice. Already-baked lines are skipped. Takes several minutes.`
-      : `Re-bake Sasha co-host lines? Uses ElevenLabs Jessica voice.`;
+    const msg =
+      missing > 0
+        ? `Bake ${missing} missing SASHA (adult female co-host) line${missing === 1 ? "" : "s"}? Uses ElevenLabs Jessica voice. Already-baked lines are skipped. Takes several minutes.`
+        : `Re-bake Sasha co-host lines? Uses ElevenLabs Jessica voice.`;
     if (!window.confirm(msg)) return;
     setGeneratingPersonaAdultFemale(true);
     const remaining = missing || totalF;
@@ -526,7 +525,9 @@ function EventsPanel({
       let safety = 0;
       while (safety++ < 500) {
         const r = await retryTransient(() =>
-          generatePersonaFn({ data: { limit: SAFE_PERSONA_BATCH_LIMIT, excludeSlots: Array.from(standardFailed) } }),
+          generatePersonaFn({
+            data: { limit: SAFE_PERSONA_BATCH_LIMIT, excludeSlots: Array.from(standardFailed) },
+          }),
         );
         standardGenerated += r.generated;
         rememberErrors(r.errors);
@@ -546,7 +547,9 @@ function EventsPanel({
       safety = 0;
       while (safety++ < 800) {
         const r = await retryTransient(() =>
-          generatePersonaAdultFn({ data: { limit: SAFE_PERSONA_BATCH_LIMIT, excludeSlots: Array.from(adultFailed) } }),
+          generatePersonaAdultFn({
+            data: { limit: SAFE_PERSONA_BATCH_LIMIT, excludeSlots: Array.from(adultFailed) },
+          }),
         );
         adultGenerated += r.generated;
         rememberErrors(r.errors);
@@ -566,7 +569,9 @@ function EventsPanel({
       safety = 0;
       while (safety++ < 500) {
         const r = await retryTransient(() =>
-          generatePersonaAdultFemaleFn({ data: { limit: SAFE_PERSONA_BATCH_LIMIT, excludeSlots: Array.from(sashaFailed) } }),
+          generatePersonaAdultFemaleFn({
+            data: { limit: SAFE_PERSONA_BATCH_LIMIT, excludeSlots: Array.from(sashaFailed) },
+          }),
         );
         sashaGenerated += r.generated;
         rememberErrors(r.errors);
@@ -629,8 +634,6 @@ function EventsPanel({
     }
   }
 
-
-
   async function handleAssign(event: SoundEvent, clipId: string | null) {
     try {
       await setEventFn({ data: { event, clip_id: clipId } });
@@ -665,15 +668,17 @@ function EventsPanel({
         errors.push(...res.errors);
         for (const slot of res.generated) failedSlots.add(slot);
         for (const slot of res.failedSlots) failedSlots.add(slot);
-        toast.loading(`Generating music pack… ${generated} / ${res.total}${errors.length ? ` · ${errors.length} errors` : ""}`, { id: toastId });
+        toast.loading(
+          `Generating music pack… ${generated} / ${res.total}${errors.length ? ` · ${errors.length} errors` : ""}`,
+          { id: toastId },
+        );
         if (res.processed === 0 || res.remaining === 0) break;
         await sleep(750);
       }
       if (errors.length) {
-        toast.warning(
-          `Generated ${generated}/${total}. Errors: ${errors.slice(0, 4).join("; ")}`,
-          { id: toastId },
-        );
+        toast.warning(`Generated ${generated}/${total}. Errors: ${errors.slice(0, 4).join("; ")}`, {
+          id: toastId,
+        });
       } else {
         toast.success(`Generated ${generated} music tracks`, { id: toastId });
       }
@@ -728,14 +733,15 @@ function EventsPanel({
             className="rounded-full bg-emerald-600 px-5 py-2 text-sm font-bold text-white shadow-md ring-1 ring-emerald-400/30 transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
             title="Runs the high-value bakes one at a time in small retryable batches"
           >
-            {safeBakeRunning ? safeBakeProgress ?? "Safe Mode baking…" : "✅ Bake Everything (Safe Mode)"}
+            {safeBakeRunning
+              ? (safeBakeProgress ?? "Safe Mode baking…")
+              : "✅ Bake Everything (Safe Mode)"}
           </button>
           <button
             onClick={() => void handleGenerateMusicPack()}
             disabled={anyBakeRunning}
             className="rounded-full bg-cyan-600 px-5 py-2 text-sm font-bold text-white shadow-md ring-1 ring-cyan-400/30 transition hover:bg-cyan-500 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-          </button>
+          ></button>
           <button
             onClick={async () => {
               if (bakingDropSfx) return;
@@ -764,7 +770,7 @@ function EventsPanel({
             className="rounded-full bg-amber-600 px-5 py-2 text-sm font-bold text-white shadow-md ring-1 ring-amber-400/30 transition hover:bg-amber-500 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {generatingPersona
-              ? personaProgress ?? "🎭 Baking catchphrases…"
+              ? (personaProgress ?? "🎭 Baking catchphrases…")
               : personaStats
                 ? personaStats.baked >= personaStats.total
                   ? `🎭 Vox catchphrases fully baked (${personaStats.baked}/${personaStats.total}) — re-bake?`
@@ -777,7 +783,7 @@ function EventsPanel({
             className="rounded-full bg-purple-700 px-5 py-2 text-sm font-bold text-white shadow-md ring-1 ring-purple-400/30 transition hover:bg-purple-600 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {generatingPersonaAdult
-              ? personaAdultProgress ?? "🥃 Baking ADULT catchphrases…"
+              ? (personaAdultProgress ?? "🥃 Baking ADULT catchphrases…")
               : personaAdultStats
                 ? personaAdultStats.baked >= personaAdultStats.total
                   ? `🥃 ADULT Vox fully baked (${personaAdultStats.baked}/${personaAdultStats.total}) — re-bake?`
@@ -806,7 +812,7 @@ function EventsPanel({
             className="rounded-full bg-rose-700 px-5 py-2 text-sm font-bold text-white shadow-md ring-1 ring-rose-400/30 transition hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {generatingPersonaAdultFemale
-              ? personaAdultFemaleProgress ?? "💋 Baking Sasha co-host…"
+              ? (personaAdultFemaleProgress ?? "💋 Baking Sasha co-host…")
               : personaAdultStats && personaAdultStats.totalFemale != null
                 ? (personaAdultStats.bakedFemale ?? 0) >= (personaAdultStats.totalFemale ?? 0)
                   ? `💋 Sasha fully baked (${personaAdultStats.bakedFemale}/${personaAdultStats.totalFemale}) — re-bake?`
@@ -823,13 +829,15 @@ function EventsPanel({
         </div>
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
-        Empty events fall back to the built-in synth sounds. The AI pack uses
-        ElevenLabs to create a hype game-show host voice + lobby music in one
-        click. The music pack generates 8 unique tracks and auto-assigns them to
-        lobby, round intro, correct/wrong/reveal, leaderboard, final, and victory.
+        Empty events fall back to the built-in synth sounds. The AI pack uses ElevenLabs to create a
+        hype game-show host voice + lobby music in one click. The music pack generates 8 unique
+        tracks and auto-assigns them to lobby, round intro, correct/wrong/reveal, leaderboard,
+        final, and victory.
       </p>
       <p className="mt-2 text-xs text-amber-700">
-        🎭 Catchphrases = host hype lines ("Lock in!", "Fingers on buzzers!", round transitions). To narrate the actual trivia questions, use the <strong>Question voiceovers</strong> panel below.
+        🎭 Catchphrases = host hype lines ("Lock in!", "Fingers on buzzers!", round transitions). To
+        narrate the actual trivia questions, use the <strong>Question voiceovers</strong> panel
+        below.
       </p>
 
       <WelcomePreview />
@@ -841,12 +849,6 @@ function EventsPanel({
       <TTSCacheStatsPanel />
 
       <HostMomentsPanel />
-
-
-
-
-
-
 
       <div className="mt-5 grid gap-3">
         {EVENTS.map((event) => {
@@ -861,9 +863,7 @@ function EventsPanel({
               <div className="text-sm font-bold">{EVENT_LABELS[event]}</div>
               <select
                 value={clipId ?? ""}
-                onChange={(e) =>
-                  void handleAssign(event, e.target.value || null)
-                }
+                onChange={(e) => void handleAssign(event, e.target.value || null)}
                 className="rounded-xl border border-border bg-background/60 px-3 py-2 text-sm"
               >
                 <option value="">— None (synth fallback) —</option>
@@ -973,8 +973,7 @@ function FoldersAndLibrary({
               }`}
               title="Click to open · double-click to rename"
             >
-              {f.name}{" "}
-              <span className="ml-1 text-xs opacity-60">{count}</span>
+              {f.name} <span className="ml-1 text-xs opacity-60">{count}</span>
             </button>
           );
         })}
@@ -1014,9 +1013,7 @@ function FolderContents({
 }) {
   const bulkRegisterFn = useServerFn(bulkRegisterClips);
   const [uploading, setUploading] = useState(false);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(
-    null,
-  );
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
   const handleFiles = useCallback(
@@ -1045,12 +1042,10 @@ function FolderContents({
         try {
           const ext = file.name.split(".").pop()?.toLowerCase() || "mp3";
           const path = `sounds/${folderName.toLowerCase().replace(/\s+/g, "-")}/${crypto.randomUUID()}.${ext}`;
-          const { error } = await supabase.storage
-            .from("question-media")
-            .upload(path, file, {
-              contentType: file.type || "audio/mpeg",
-              upsert: false,
-            });
+          const { error } = await supabase.storage.from("question-media").upload(path, file, {
+            contentType: file.type || "audio/mpeg",
+            upsert: false,
+          });
           if (error) throw error;
           const label = file.name.replace(/\.[^.]+$/, "");
           uploaded.push({
@@ -1112,8 +1107,7 @@ function FolderContents({
         onDrop={(e) => {
           e.preventDefault();
           setDragOver(false);
-          if (e.dataTransfer.files.length > 0)
-            void handleFiles(e.dataTransfer.files);
+          if (e.dataTransfer.files.length > 0) void handleFiles(e.dataTransfer.files);
         }}
         className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-6 py-10 text-center transition ${
           dragOver
@@ -1157,13 +1151,7 @@ function FolderContents({
   );
 }
 
-function ClipRow({
-  clip,
-  onChange,
-}: {
-  clip: ClipWithUrl;
-  onChange: () => Promise<void>;
-}) {
+function ClipRow({ clip, onChange }: { clip: ClipWithUrl; onChange: () => Promise<void> }) {
   const updateClipFn = useServerFn(updateClip);
   const deleteClipFn = useServerFn(deleteSoundClip);
   const [label, setLabel] = useState(clip.label);
@@ -1213,11 +1201,7 @@ function ClipRow({
         <div className="text-xs text-muted-foreground">Loading…</div>
       )}
       <label className="flex cursor-pointer items-center gap-1.5 rounded-full bg-background/60 px-3 py-1 text-xs">
-        <input
-          type="checkbox"
-          checked={clip.audience_visible}
-          onChange={toggleAudience}
-        />
+        <input type="checkbox" checked={clip.audience_visible} onChange={toggleAudience} />
         Audience
       </label>
       <button
@@ -1267,26 +1251,19 @@ function WelcomePreview() {
             Welcome intros ({lines.length}) — preview before generating
           </div>
         </div>
-        <span className="text-xs text-muted-foreground">
-          {open ? "Hide ▲" : "Show ▼"}
-        </span>
+        <span className="text-xs text-muted-foreground">{open ? "Hide ▲" : "Show ▼"}</span>
       </button>
       {open && (
         <div className="mt-4 space-y-2">
           <p className="text-xs text-muted-foreground">
-            Tweak any line and hit ▶ to hear it with The Elf voice. Edits here
-            are scratch — to bake the final pool into storage, edit{" "}
+            Tweak any line and hit ▶ to hear it with The Elf voice. Edits here are scratch — to bake
+            the final pool into storage, edit{" "}
             <code className="rounded bg-muted px-1">WELCOME_LINES</code> in{" "}
-            <code className="rounded bg-muted px-1">
-              src/lib/announcer.functions.ts
-            </code>{" "}
-            then click Generate.
+            <code className="rounded bg-muted px-1">src/lib/announcer.functions.ts</code> then click
+            Generate.
           </p>
           {lines.map((text, i) => (
-            <div
-              key={i}
-              className="grid items-start gap-2 sm:grid-cols-[auto_1fr_auto]"
-            >
+            <div key={i} className="grid items-start gap-2 sm:grid-cols-[auto_1fr_auto]">
               <div className="pt-2 text-xs font-mono text-muted-foreground">
                 {String(i + 1).padStart(2, "0")}
               </div>
@@ -1325,7 +1302,6 @@ function WelcomePreview() {
   );
 }
 
-
 function QuestionVoiceoversPanel() {
   const bakeAllFn = useServerFn(bakeAllQuestionTTS);
   const statsFn = useServerFn(getQuestionTTSStats);
@@ -1355,11 +1331,7 @@ function QuestionVoiceoversPanel() {
     )
       return;
     setRunning(true);
-    const remaining = stats
-      ? force
-        ? stats.total
-        : Math.max(0, stats.total - stats.baked)
-      : 0;
+    const remaining = stats ? (force ? stats.total : Math.max(0, stats.total - stats.baked)) : 0;
     setProgress(`Narrating questions… 0 / ${remaining}`);
     const toastId = toast.loading(`Narrating questions… 0 / ${remaining}`);
     let totalBaked = 0;
@@ -1400,8 +1372,7 @@ function QuestionVoiceoversPanel() {
           </div>
           <h3 className="text-lg font-bold">The Elf reads every question</h3>
           <p className="mt-1 text-sm text-muted-foreground">
-            Pre-bakes a TTS clip per question. Plays instantly on reveal — buzzer
-            stays unlocked.
+            Pre-bakes a TTS clip per question. Plays instantly on reveal — buzzer stays unlocked.
           </p>
         </div>
         <div className="text-right">
@@ -1432,9 +1403,7 @@ function QuestionVoiceoversPanel() {
           Re-bake ALL (overwrite)
         </button>
       </div>
-      {progress && (
-        <p className="mt-3 text-xs text-muted-foreground">{progress}</p>
-      )}
+      {progress && <p className="mt-3 text-xs text-muted-foreground">{progress}</p>}
     </div>
   );
 }
@@ -1567,13 +1536,10 @@ function TTSCacheStatsPanel() {
           </div>
           <h3 className="text-lg font-bold">ElevenLabs cost insurance</h3>
           <p className="mt-1 text-sm text-muted-foreground">
-            Every dynamic Vox line (roasts, narration) is cached server-side
-            after the first call. A per-game cap of{" "}
-            <span className="font-bold text-foreground">{stats?.cap ?? "…"}</span>{" "}
+            Every dynamic Vox line (roasts, narration) is cached server-side after the first call. A
+            per-game cap of <span className="font-bold text-foreground">{stats?.cap ?? "…"}</span>{" "}
             live ElevenLabs calls acts as a circuit breaker. Override with the{" "}
-            <code className="rounded bg-muted px-1 py-0.5 text-xs">TTS_CAP_PER_GAME</code>{" "}
-            secret.
-
+            <code className="rounded bg-muted px-1 py-0.5 text-xs">TTS_CAP_PER_GAME</code> secret.
           </p>
         </div>
         <div className="text-right">
@@ -1604,9 +1570,7 @@ function TTSCacheStatsPanel() {
                 <span className="flex-1 truncate" title={row.text}>
                   {row.text}
                 </span>
-                <span className="text-xs uppercase text-muted-foreground">
-                  {row.preset}
-                </span>
+                <span className="text-xs uppercase text-muted-foreground">{row.preset}</span>
               </li>
             ))}
           </ul>
@@ -1662,18 +1626,15 @@ function HostMomentsPanel() {
             Vox reactions ({HOST_MOMENTS.length}) — every moment the host calls out
           </div>
         </div>
-        <span className="text-xs text-muted-foreground">
-          {open ? "Hide ▲" : "Show ▼"}
-        </span>
+        <span className="text-xs text-muted-foreground">{open ? "Hide ▲" : "Show ▼"}</span>
       </button>
       {open && (
         <div className="mt-4 space-y-2">
           <p className="text-xs text-muted-foreground">
-            <span className="font-bold text-amber-700">Baked</span> = static
-            catchphrases (free, cached forever).{" "}
-            <span className="font-bold text-pink-300/80">Live</span> = generated
-            per game with the player's nickname (Tier 1 budget). Preview plays
-            the sample line with the real ElevenLabs voice.
+            <span className="font-bold text-amber-700">Baked</span> = static catchphrases (free,
+            cached forever). <span className="font-bold text-pink-300/80">Live</span> = generated
+            per game with the player's nickname (Tier 1 budget). Preview plays the sample line with
+            the real ElevenLabs voice.
           </p>
           <div className="grid gap-2">
             {HOST_MOMENTS.map((m) => {
@@ -1701,12 +1662,8 @@ function HostMomentsPanel() {
                         </span>
                       )}
                     </div>
-                    <div className="mt-1 text-xs text-muted-foreground">
-                      {m.description}
-                    </div>
-                    <div className="mt-1 text-xs italic text-foreground/70">
-                      “{m.sampleText}”
-                    </div>
+                    <div className="mt-1 text-xs text-muted-foreground">{m.description}</div>
+                    <div className="mt-1 text-xs italic text-foreground/70">“{m.sampleText}”</div>
                   </div>
                   <button
                     type="button"
@@ -1721,7 +1678,8 @@ function HostMomentsPanel() {
             })}
           </div>
           <p className="mt-3 text-[11px] text-muted-foreground">
-            To edit baked lines: <code className="rounded bg-muted px-1">src/lib/host-persona.ts</code> →{" "}
+            To edit baked lines:{" "}
+            <code className="rounded bg-muted px-1">src/lib/host-persona.ts</code> →{" "}
             <code className="rounded bg-muted px-1">LINES</code>. To edit live templates:{" "}
             <code className="rounded bg-muted px-1">src/lib/persona-live.ts</code> →{" "}
             <code className="rounded bg-muted px-1">TEMPLATES</code>.

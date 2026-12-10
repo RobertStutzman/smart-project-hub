@@ -101,10 +101,7 @@ function trigger(
   q.fired.add(moment);
   q.spent = true;
   if (budget.current) budget.current.remaining -= 1;
-  void speakAboutPlayer(
-    { nickname, moment },
-    { priority: 2, deadline: q.endsAtMs },
-  );
+  void speakAboutPlayer({ nickname, moment }, { priority: 2, deadline: q.endsAtMs });
 }
 
 /**
@@ -112,10 +109,7 @@ function trigger(
  * and dispatches habit callouts. Pure side-effects via the Audio Queue
  * Manager — no DB writes, no UI render.
  */
-export function useHabitWatcher(
-  players: WatchedPlayer[],
-  state: WatchedState | null,
-) {
+export function useHabitWatcher(players: WatchedPlayer[], state: WatchedState | null) {
   const perQ = useRef<PerQuestion | null>(null);
   const roundBudgetRef = useRef<RoundBudget | null>(null);
   const seenQuestionsRef = useRef<{ count: number; lastKey: string | null }>({
@@ -147,7 +141,6 @@ export function useHabitWatcher(
       perQ.current = makePerQuestion(state);
       if (!perQ.current) return;
     }
-
 
     const q = perQ.current;
     const correctIdx = state.current_correct_index;
@@ -216,11 +209,7 @@ export function useHabitWatcher(
 
     // ── 2. BANDWAGON — ≥2 OTHER players matched the first locker
     //      within 2.5s of that lock-in ────────────────────────────
-    if (
-      !q.fired.has("bandwagon") &&
-      q.firstLockerId !== null &&
-      q.firstLockerAnswer !== null
-    ) {
+    if (!q.fired.has("bandwagon") && q.firstLockerId !== null && q.firstLockerAnswer !== null) {
       const firstId = q.firstLockerId;
       const target = q.firstLockerAnswer;
       const windowEnd = q.firstLockerMs + 2500;

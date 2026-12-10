@@ -3,11 +3,7 @@
 // loads a prompt, shows an intro phase with announcer explainer, then auto-
 // advances back to a normal question. Submit/vote/scoring lands in phase 2/3.
 
-export type AsymFormat =
-  | "crowd_pleaser"
-  | "two_truths"
-  | "hot_take"
-  | "finish_sentence";
+export type AsymFormat = "crowd_pleaser" | "two_truths" | "hot_take" | "finish_sentence";
 
 export const ASYM_FORMATS: AsymFormat[] = [
   "crowd_pleaser",

@@ -45,7 +45,14 @@ function calc(endsAt: string | null): number {
   return Math.max(0, Math.ceil(ms / 1000));
 }
 
-export function AsymSubmitStage({ format, prompt, players, sourceSessionId, submissions, endsAt }: Props) {
+export function AsymSubmitStage({
+  format,
+  prompt,
+  players,
+  sourceSessionId,
+  submissions,
+  endsAt,
+}: Props) {
   const secs = useCountdown(endsAt);
   const total = players.length;
   const submittedCount =
@@ -55,8 +62,7 @@ export function AsymSubmitStage({ format, prompt, players, sourceSessionId, subm
         : 0
       : players.filter((p) => !!submissions[p.session_id]).length;
   const targetCount = format === "two_truths" ? 1 : total;
-  const sourceName =
-    players.find((p) => p.session_id === sourceSessionId)?.nickname ?? "—";
+  const sourceName = players.find((p) => p.session_id === sourceSessionId)?.nickname ?? "—";
 
   return (
     <div className="relative grid h-full place-items-center overflow-hidden bg-black text-white">
@@ -64,7 +70,8 @@ export function AsymSubmitStage({ format, prompt, players, sourceSessionId, subm
       <div className="absolute inset-0 animate-pulse bg-[radial-gradient(circle_at_50%_50%,oklch(0.85_0.20_320/0.18),transparent_60%)]" />
       <div className="relative w-full max-w-5xl px-12 text-center">
         <div className="text-[11px] font-bold uppercase tracking-[0.6em] text-fuchsia-300/90">
-          {ASYM_LABELS[format]} · {format === "two_truths" ? `${sourceName} is writing…` : "Type your answer on your phone"}
+          {ASYM_LABELS[format]} ·{" "}
+          {format === "two_truths" ? `${sourceName} is writing…` : "Type your answer on your phone"}
         </div>
         <div className="mt-6 rounded-3xl border-2 border-fuchsia-300/30 bg-white/[0.04] px-10 py-10 backdrop-blur">
           <div className="text-[10px] font-bold uppercase tracking-[0.4em] text-fuchsia-300/80">
@@ -76,14 +83,19 @@ export function AsymSubmitStage({ format, prompt, players, sourceSessionId, subm
         </div>
         <div className="mt-10 flex items-center justify-center gap-8">
           <div>
-            <div className="text-[10px] uppercase tracking-[0.35em] text-fuchsia-200/80">Submitted</div>
+            <div className="text-[10px] uppercase tracking-[0.35em] text-fuchsia-200/80">
+              Submitted
+            </div>
             <div className="mt-1 font-mono text-5xl font-black text-fuchsia-100">
-              {submittedCount}<span className="text-fuchsia-300/60">/{targetCount}</span>
+              {submittedCount}
+              <span className="text-fuchsia-300/60">/{targetCount}</span>
             </div>
           </div>
           <div className="h-12 w-px bg-white/20" />
           <div>
-            <div className="text-[10px] uppercase tracking-[0.35em] text-fuchsia-200/80">Time left</div>
+            <div className="text-[10px] uppercase tracking-[0.35em] text-fuchsia-200/80">
+              Time left
+            </div>
             <div className="mt-1 font-mono text-5xl font-black text-fuchsia-100">{secs}s</div>
           </div>
         </div>
@@ -92,7 +104,15 @@ export function AsymSubmitStage({ format, prompt, players, sourceSessionId, subm
   );
 }
 
-export function AsymVoteStage({ format, prompt, players, sourceSessionId, submissions, votes, endsAt }: Props) {
+export function AsymVoteStage({
+  format,
+  prompt,
+  players,
+  sourceSessionId,
+  submissions,
+  votes,
+  endsAt,
+}: Props) {
   const secs = useCountdown(endsAt);
   const totalVoters = format === "two_truths" ? players.length - 1 : players.length;
   const voteCount = Object.keys(votes ?? {}).length;
@@ -100,9 +120,13 @@ export function AsymVoteStage({ format, prompt, players, sourceSessionId, submis
 
   const items =
     format === "two_truths"
-      ? (source && submissions[source.session_id]?.statements
-          ? submissions[source.session_id].statements!.map((text, idx) => ({ key: String(idx), label: `${idx + 1}`, text }))
-          : [])
+      ? source && submissions[source.session_id]?.statements
+        ? submissions[source.session_id].statements!.map((text, idx) => ({
+            key: String(idx),
+            label: `${idx + 1}`,
+            text,
+          }))
+        : []
       : Object.entries(submissions)
           .filter(([, s]) => !!s.text)
           .map(([sid, s], i) => ({ key: sid, label: String.fromCharCode(65 + i), text: s.text! }));
@@ -126,9 +150,7 @@ export function AsymVoteStage({ format, prompt, players, sourceSessionId, submis
               <div className="text-[10px] font-black uppercase tracking-[0.4em] text-fuchsia-300/80">
                 {format === "two_truths" ? `Statement ${it.label}` : `Answer ${it.label}`}
               </div>
-              <div className="mt-2 text-2xl font-bold leading-snug text-white">
-                {it.text}
-              </div>
+              <div className="mt-2 text-2xl font-bold leading-snug text-white">{it.text}</div>
             </div>
           ))}
         </div>
@@ -141,7 +163,14 @@ type RevealProps = Props & {
   scoringDeltas: Record<string, number>; // session_id → +pts
 };
 
-export function AsymRevealStage({ format, players, sourceSessionId, submissions, votes, scoringDeltas }: RevealProps) {
+export function AsymRevealStage({
+  format,
+  players,
+  sourceSessionId,
+  submissions,
+  votes,
+  scoringDeltas,
+}: RevealProps) {
   const [showWinner, setShowWinner] = useState(false);
   const firedRef = useRef(false);
   useEffect(() => {
@@ -174,7 +203,10 @@ export function AsymRevealStage({ format, players, sourceSessionId, submissions,
     });
     const winner = players.find((p) => p.session_id === winnerSid);
     headline = winner ? `🏆 ${winner.nickname} wins the room` : "No winner";
-    detail = winner && submissions[winner.session_id]?.text ? `"${submissions[winner.session_id].text}"` : null;
+    detail =
+      winner && submissions[winner.session_id]?.text
+        ? `"${submissions[winner.session_id].text}"`
+        : null;
   } else if (format === "two_truths") {
     const lieIdx = source && submissions[source.session_id]?.lieIndex;
     const lieStatement =
@@ -243,7 +275,11 @@ export function AsymRevealStage({ format, players, sourceSessionId, submissions,
                       }`}
                     >
                       {p.avatar_url ? (
-                        <img src={p.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" />
+                        <img
+                          src={p.avatar_url}
+                          alt=""
+                          className="h-8 w-8 rounded-full object-cover"
+                        />
                       ) : (
                         <div className="grid h-8 w-8 place-items-center rounded-full bg-amber-400 text-xs font-black text-amber-950">
                           {p.nickname.slice(0, 1).toUpperCase()}

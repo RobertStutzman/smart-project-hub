@@ -35,7 +35,9 @@ function load(): State {
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === "object") return parsed as State;
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   return {};
 }
 
@@ -55,7 +57,9 @@ function save(): void {
         for (const k of drop) delete state[k];
       }
       window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch { /* quota / private mode: ignore */ }
+    } catch {
+      /* quota / private mode: ignore */
+    }
   });
 }
 

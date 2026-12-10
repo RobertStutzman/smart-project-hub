@@ -30,7 +30,6 @@ type Props = {
   onPlayAgain: () => void;
 };
 
-
 type Award = {
   key: AwardKey;
   label: string;
@@ -145,10 +144,18 @@ function PolaroidCard({ award, rotate }: { award: Award; rotate: number }) {
       style={{ transform: `rotate(${rotate}deg)` }}
     >
       {/* tape */}
-      <div className={`absolute left-1/2 -translate-x-1/2 rotate-[-3deg] bg-yellow-200/70 mix-blend-multiply shadow-sm ${tapeSize}`} />
-      <div className={`grid ${photoSize} place-items-center overflow-hidden rounded bg-gradient-to-br ${award.tint}`}>
+      <div
+        className={`absolute left-1/2 -translate-x-1/2 rotate-[-3deg] bg-yellow-200/70 mix-blend-multiply shadow-sm ${tapeSize}`}
+      />
+      <div
+        className={`grid ${photoSize} place-items-center overflow-hidden rounded bg-gradient-to-br ${award.tint}`}
+      >
         {player.avatar_url ? (
-          <img src={player.avatar_url} alt={player.nickname} className="h-full w-full object-cover" />
+          <img
+            src={player.avatar_url}
+            alt={player.nickname}
+            className="h-full w-full object-cover"
+          />
         ) : (
           <div className={`font-display font-black text-amber-950 ${photoFallback}`}>
             {player.nickname.slice(0, 1).toUpperCase()}
@@ -159,7 +166,9 @@ function PolaroidCard({ award, rotate }: { award: Award; rotate: number }) {
         <div className={`font-mono uppercase text-amber-900/70 ${labelSize}`}>
           {award.emoji} {award.label}
         </div>
-        <div className={`font-display font-black uppercase tracking-tight text-amber-950 ${nameSize}`}>
+        <div
+          className={`font-display font-black uppercase tracking-tight text-amber-950 ${nameSize}`}
+        >
           {player.nickname}
         </div>
         <div className={`italic text-amber-900/80 ${detailSize}`}>{award.detail}</div>
@@ -167,7 +176,6 @@ function PolaroidCard({ award, rotate }: { award: Award; rotate: number }) {
     </motion.div>
   );
 }
-
 
 function DumbAnswerCard({
   questionText,
@@ -263,7 +271,6 @@ export function CreditsStage({ players, wrongPicks, onPlayAgain }: Props) {
     dumbRotationsRef.current = dumbAnswers.map((_, i) => ((i * 53) % 9) - 4);
   }
 
-
   // Music + opening line + scheduled award roasts.
   useEffect(() => {
     play("whoosh");
@@ -279,9 +286,12 @@ export function CreditsStage({ players, wrongPicks, onPlayAgain }: Props) {
     const toRoast = awards.filter((a) => a.key !== "champion");
     const awardSlice = toRoast.slice(0, 4);
     awardSlice.forEach((a, i) => {
-      const t = window.setTimeout(() => {
-        speakPersona(pickAwardRoast(a.key, a.player.nickname));
-      }, 6000 + i * 6000);
+      const t = window.setTimeout(
+        () => {
+          speakPersona(pickAwardRoast(a.key, a.player.nickname));
+        },
+        6000 + i * 6000,
+      );
       timers.push(t);
     });
 
@@ -293,9 +303,12 @@ export function CreditsStage({ players, wrongPicks, onPlayAgain }: Props) {
       const h = derivePlayerHighlights(p);
       const side: "best" | "worst" =
         i === 0 ? "best" : i === ranked.length - 1 ? "worst" : i % 2 === 0 ? "best" : "worst";
-      const t = window.setTimeout(() => {
-        speakPersona(pickHighlightVox(h, p.nickname, side));
-      }, reelStart + i * 3200);
+      const t = window.setTimeout(
+        () => {
+          speakPersona(pickHighlightVox(h, p.nickname, side));
+        },
+        reelStart + i * 3200,
+      );
       timers.push(t);
     });
 
@@ -343,9 +356,7 @@ export function CreditsStage({ players, wrongPicks, onPlayAgain }: Props) {
       </button>
 
       {/* Scrolling credits column — CSS keyframe for smooth GPU transform */}
-      <div
-        className="credits-roll absolute left-0 right-0 mx-auto flex w-full max-w-3xl flex-col items-center gap-14 px-8 pb-32 pt-32 text-center"
-      >
+      <div className="credits-roll absolute left-0 right-0 mx-auto flex w-full max-w-3xl flex-col items-center gap-14 px-8 pb-32 pt-32 text-center">
         {/* Winner card */}
         {winner && (
           <div className="flex flex-col items-center gap-3">
@@ -354,7 +365,11 @@ export function CreditsStage({ players, wrongPicks, onPlayAgain }: Props) {
             </div>
             <div className="rounded-full p-1 ring-2 ring-amber-300/80 shadow-[0_0_60px_oklch(0.85_0.18_85/0.6)]">
               {winner.avatar_url ? (
-                <img src={winner.avatar_url} alt={winner.nickname} className="h-32 w-32 rounded-full object-cover" />
+                <img
+                  src={winner.avatar_url}
+                  alt={winner.nickname}
+                  className="h-32 w-32 rounded-full object-cover"
+                />
               ) : (
                 <div className="grid h-32 w-32 place-items-center rounded-full bg-gradient-to-br from-amber-200 to-amber-500 font-display text-5xl font-black text-amber-950">
                   {winner.nickname.slice(0, 1).toUpperCase()}
@@ -364,7 +379,8 @@ export function CreditsStage({ players, wrongPicks, onPlayAgain }: Props) {
             <div
               className="mt-2 font-display text-5xl font-black uppercase tracking-tight text-transparent"
               style={{
-                backgroundImage: "linear-gradient(180deg, oklch(0.97 0.12 90), oklch(0.75 0.20 60))",
+                backgroundImage:
+                  "linear-gradient(180deg, oklch(0.97 0.12 90), oklch(0.75 0.20 60))",
                 WebkitBackgroundClip: "text",
                 backgroundClip: "text",
               }}
@@ -414,12 +430,15 @@ export function CreditsStage({ players, wrongPicks, onPlayAgain }: Props) {
             </div>
             <div className="mt-8 flex flex-wrap items-start justify-center gap-x-6 gap-y-8">
               {awards.map((a, i) => (
-                <PolaroidCard key={a.key + a.player.id} award={a} rotate={rotationsRef.current[i] ?? 0} />
+                <PolaroidCard
+                  key={a.key + a.player.id}
+                  award={a}
+                  rotate={rotationsRef.current[i] ?? 0}
+                />
               ))}
             </div>
           </div>
         )}
-
 
         {/* Highlight Reel — best & worst per player */}
         {live.length > 0 && (
@@ -445,7 +464,11 @@ export function CreditsStage({ players, wrongPicks, onPlayAgain }: Props) {
                     className="mx-auto flex w-full max-w-lg items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-3 text-left backdrop-blur-sm"
                   >
                     {p.avatar_url ? (
-                      <img src={p.avatar_url} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover ring-1 ring-white/20" />
+                      <img
+                        src={p.avatar_url}
+                        alt=""
+                        className="h-10 w-10 shrink-0 rounded-full object-cover ring-1 ring-white/20"
+                      />
                     ) : (
                       <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 text-sm font-black">
                         {p.nickname.slice(0, 1).toUpperCase()}
@@ -456,10 +479,12 @@ export function CreditsStage({ players, wrongPicks, onPlayAgain }: Props) {
                         {p.nickname}
                       </div>
                       <div className="mt-0.5 text-[12px] leading-snug text-emerald-200/90">
-                        <span className="mr-1 font-mono text-emerald-400/80">▲</span>{best}
+                        <span className="mr-1 font-mono text-emerald-400/80">▲</span>
+                        {best}
                       </div>
                       <div className="text-[12px] leading-snug text-rose-200/80">
-                        <span className="mr-1 font-mono text-rose-400/80">▼</span>{worst}
+                        <span className="mr-1 font-mono text-rose-400/80">▼</span>
+                        {worst}
                       </div>
                     </div>
                   </motion.div>
@@ -469,11 +494,11 @@ export function CreditsStage({ players, wrongPicks, onPlayAgain }: Props) {
           </div>
         )}
 
-
-
         {/* Cast */}
         <div className="w-full max-w-md">
-          <div className="text-[11px] font-bold uppercase tracking-[0.6em] text-amber-300/80">Cast</div>
+          <div className="text-[11px] font-bold uppercase tracking-[0.6em] text-amber-300/80">
+            Cast
+          </div>
           <div className="mx-auto mt-2 h-px w-24 bg-amber-300/40" />
           <div className="mt-6 flex flex-col gap-3">
             {ranked.map((p, i) => (
@@ -504,7 +529,6 @@ export function CreditsStage({ players, wrongPicks, onPlayAgain }: Props) {
           </div>
         </div>
       </div>
-
 
       {/* Play again CTA — pinned bottom, fades in at the end */}
       <motion.div

@@ -215,8 +215,8 @@ function AdminPage() {
         <div className="max-w-md rounded-3xl border border-border bg-card/60 p-8 text-center backdrop-blur">
           <h1 className="text-2xl font-bold">Admin access required</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Your account doesn't have the <span className="font-mono">admin</span> role.
-            Ask the project owner to grant it in the database (insert into{" "}
+            Your account doesn't have the <span className="font-mono">admin</span> role. Ask the
+            project owner to grant it in the database (insert into{" "}
             <span className="font-mono">user_roles</span>).
           </p>
           <button
@@ -275,11 +275,13 @@ function AdminPage() {
 
         <section className="rounded-3xl border border-border bg-card/40 p-2 backdrop-blur">
           <div role="tablist" className="flex flex-wrap gap-1">
-            {([
-              { id: "add", label: "➕ Add questions" },
-              { id: "maintain", label: "🛠️ Maintain" },
-              { id: "health", label: "📊 Health" },
-            ] as const).map((t) => {
+            {(
+              [
+                { id: "add", label: "➕ Add questions" },
+                { id: "maintain", label: "🛠️ Maintain" },
+                { id: "health", label: "📊 Health" },
+              ] as const
+            ).map((t) => {
               const active = toolTab === t.id;
               return (
                 <button
@@ -302,7 +304,12 @@ function AdminPage() {
 
         {toolTab === "add" && (
           <div className="flex flex-col gap-6">
-            <AIGenerator generate={generateFn} bulkInsert={bulkFn} onInserted={reload} categories={mergedCategories} />
+            <AIGenerator
+              generate={generateFn}
+              bulkInsert={bulkFn}
+              onInserted={reload}
+              categories={mergedCategories}
+            />
             <GeminiImporter bulkInsert={bulkFn} onInserted={reload} />
             <CsvDropzone bulkInsert={bulkFn} onInserted={reload} />
           </div>
@@ -315,7 +322,10 @@ function AdminPage() {
             <SemanticDupeScanner onUpdated={reload} categories={mergedCategories} />
             <p className="text-xs text-muted-foreground">
               Narrating questions or "Did you know?" lives on the{" "}
-              <a href="/admin-sounds" className="font-bold underline">Sounds</a> page.
+              <a href="/admin-sounds" className="font-bold underline">
+                Sounds
+              </a>{" "}
+              page.
             </p>
           </div>
         )}
@@ -325,7 +335,6 @@ function AdminPage() {
             <CapacityWidget />
           </div>
         )}
-
 
         <section className="rounded-3xl border border-border bg-card/40 p-6 backdrop-blur">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -339,7 +348,8 @@ function AdminPage() {
                 <option value="all">All categories</option>
                 {mergedCategories.map((c) => (
                   <option key={c.name} value={c.name}>
-                    {c.name}{c.count > 0 ? ` (${c.count})` : ""}
+                    {c.name}
+                    {c.count > 0 ? ` (${c.count})` : ""}
                   </option>
                 ))}
               </select>
@@ -439,7 +449,10 @@ function QuestionEditor({
 }) {
   const [q, setQ] = useState<DraftQuestion>(draft);
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-background/80 p-4 backdrop-blur" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 grid place-items-center bg-background/80 p-4 backdrop-blur"
+      onClick={onClose}
+    >
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-2xl rounded-3xl border border-border bg-card p-6"
@@ -456,10 +469,14 @@ function QuestionEditor({
             />
             <datalist id="admin-category-list">
               {categories.map((c) => (
-                <option key={c.name} value={c.name}>{c.count > 0 ? `${c.count} questions` : "new"}</option>
+                <option key={c.name} value={c.name}>
+                  {c.count > 0 ? `${c.count} questions` : "new"}
+                </option>
               ))}
             </datalist>
-            <span className="px-1 text-[10px] text-muted-foreground">Type a new name to create a category.</span>
+            <span className="px-1 text-[10px] text-muted-foreground">
+              Type a new name to create a category.
+            </span>
           </div>
           <input
             placeholder="Subcategory (optional)"
@@ -577,7 +594,9 @@ function CsvDropzone({
   async function insert() {
     if (!preview) return;
     if (preview.length > 1000) {
-      toast.error(`CSV has ${preview.length} rows; max is 1000 per import. Split the file and try again.`);
+      toast.error(
+        `CSV has ${preview.length} rows; max is 1000 per import. Split the file and try again.`,
+      );
       return;
     }
     setBusy(true);
@@ -628,7 +647,8 @@ function CsvDropzone({
           <p className="text-sm text-muted-foreground">
             Drag a CSV with headers:{" "}
             <span className="font-mono text-xs">
-              category, subcategory, question_text, correct_answer, wrong_1, wrong_2, wrong_3, media_url, media_type, is_premium
+              category, subcategory, question_text, correct_answer, wrong_1, wrong_2, wrong_3,
+              media_url, media_type, is_premium
             </span>
           </p>
         </div>
@@ -699,22 +719,22 @@ function AIGenerator({
   const [category, setCategory] = useState(categories[0]?.name ?? CATEGORIES[0].name);
   const [count, setCount] = useState(10);
   const [isPremium, setIsPremium] = useState(false);
-  const [difficulty, setDifficulty] = useState<"easy" | "medium" | "hard" | "impossible" | "mixed">("mixed");
+  const [difficulty, setDifficulty] = useState<"easy" | "medium" | "hard" | "impossible" | "mixed">(
+    "mixed",
+  );
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [preview, setPreview] = useState<
-    Array<{
-      question_text: string;
-      correct_answer: string;
-      wrong_1: string;
-      wrong_2: string;
-      wrong_3: string;
-      explanation?: string;
-      difficulty: Difficulty;
-      category: string;
-      is_premium: boolean;
-    }>
-  | null>(null);
+  const [preview, setPreview] = useState<Array<{
+    question_text: string;
+    correct_answer: string;
+    wrong_1: string;
+    wrong_2: string;
+    wrong_3: string;
+    explanation?: string;
+    difficulty: Difficulty;
+    category: string;
+    is_premium: boolean;
+  }> | null>(null);
 
   const BATCH = 50;
 
@@ -830,7 +850,9 @@ function AIGenerator({
         />
         <datalist id="ai-generator-category-list">
           {categories.map((c) => (
-            <option key={c.name} value={c.name}>{c.count > 0 ? `${c.count} questions` : "new"}</option>
+            <option key={c.name} value={c.name}>
+              {c.count > 0 ? `${c.count} questions` : "new"}
+            </option>
           ))}
         </datalist>
         <select
@@ -953,10 +975,7 @@ function ExplanationBackfill({ onUpdated }: { onUpdated: () => Promise<void> | v
         const res = await backfillFn({ data: { batchSize: 15 } });
         totalUpdated += res.updated;
         setProgress({ updated: totalUpdated, total: initial });
-        toast.loading(
-          `Backfilling explanations… ${totalUpdated} / ${initial}`,
-          { id: toastId },
-        );
+        toast.loading(`Backfilling explanations… ${totalUpdated} / ${initial}`, { id: toastId });
         if (res.done || res.processed === 0) break;
       }
       toast.success(`Done! Added ${totalUpdated} explanations.`, { id: toastId });
@@ -999,7 +1018,6 @@ function ExplanationBackfill({ onUpdated }: { onUpdated: () => Promise<void> | v
   );
 }
 
-
 function DuplicateAnswersRepair({ onUpdated }: { onUpdated: () => Promise<void> | void }) {
   const countFn = useServerFn(countDuplicateAnswers);
   const repairFn = useServerFn(repairDuplicateAnswers);
@@ -1040,13 +1058,12 @@ function DuplicateAnswersRepair({ onUpdated }: { onUpdated: () => Promise<void> 
         const res = await repairFn({ data: { batchSize: 10 } });
         totalUpdated += res.updated;
         setProgress({ updated: totalUpdated, total: initial });
-        toast.loading(
-          `Repairing duplicate answers… ${totalUpdated} / ${initial}`,
-          { id: toastId },
-        );
+        toast.loading(`Repairing duplicate answers… ${totalUpdated} / ${initial}`, { id: toastId });
         if (res.done || res.processed === 0) break;
       }
-      toast.success(`Done! Repaired ${totalUpdated} question${totalUpdated === 1 ? "" : "s"}.`, { id: toastId });
+      toast.success(`Done! Repaired ${totalUpdated} question${totalUpdated === 1 ? "" : "s"}.`, {
+        id: toastId,
+      });
     } catch (e) {
       toast.error((e as Error).message, { id: toastId });
     } finally {
@@ -1147,7 +1164,9 @@ function SemanticDupeScanner({
     const toastId = toast.loading(`Deleting ${toDelete.length}…`);
     try {
       await deleteFn({ data: { ids: toDelete } });
-      toast.success(`Deleted ${toDelete.length} duplicate${toDelete.length === 1 ? "" : "s"}`, { id: toastId });
+      toast.success(`Deleted ${toDelete.length} duplicate${toDelete.length === 1 ? "" : "s"}`, {
+        id: toastId,
+      });
       setGroups((cur) => (cur ? cur.filter((_, i) => i !== idx) : cur));
       await onUpdated();
     } catch (e) {
@@ -1161,7 +1180,11 @@ function SemanticDupeScanner({
       g.items.filter((it) => it.id !== keep[i]).map((it) => it.id),
     );
     if (ids.length === 0) return;
-    if (!window.confirm(`Delete ${ids.length} duplicate question${ids.length === 1 ? "" : "s"}? This cannot be undone.`)) {
+    if (
+      !window.confirm(
+        `Delete ${ids.length} duplicate question${ids.length === 1 ? "" : "s"}? This cannot be undone.`,
+      )
+    ) {
       return;
     }
     const toastId = toast.loading(`Deleting ${ids.length}…`);
@@ -1191,8 +1214,8 @@ function SemanticDupeScanner({
         <div>
           <h2 className="text-xl font-bold">🔍 Find semantic duplicates</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Catches questions that ask the same thing but are worded differently
-            (e.g. "Who painted the Mona Lisa?" vs "Which artist created the Mona Lisa?").
+            Catches questions that ask the same thing but are worded differently (e.g. "Who painted
+            the Mona Lisa?" vs "Which artist created the Mona Lisa?").
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -1205,7 +1228,8 @@ function SemanticDupeScanner({
             <option value="__all__">All categories</option>
             {categories.map((c) => (
               <option key={c.name} value={c.name}>
-                {c.name}{c.count > 0 ? ` (${c.count})` : ""}
+                {c.name}
+                {c.count > 0 ? ` (${c.count})` : ""}
               </option>
             ))}
           </select>
@@ -1260,7 +1284,9 @@ function SemanticDupeScanner({
                         className="mt-1"
                       />
                       <span className="flex-1">
-                        <span className={`mr-2 text-xs font-semibold ${isKept ? "text-emerald-400" : "text-rose-400"}`}>
+                        <span
+                          className={`mr-2 text-xs font-semibold ${isKept ? "text-emerald-400" : "text-rose-400"}`}
+                        >
                           {isKept ? "KEEP" : "DELETE"}
                         </span>
                         {it.question_text}
@@ -1273,7 +1299,8 @@ function SemanticDupeScanner({
           ))}
           <div className="sticky bottom-2 mt-2 flex items-center justify-between rounded-full border border-amber-500/30 bg-background/80 px-4 py-2 backdrop-blur">
             <span className="text-sm text-muted-foreground">
-              {totalDeletable} marked for deletion across {groups.length} group{groups.length === 1 ? "" : "s"}
+              {totalDeletable} marked for deletion across {groups.length} group
+              {groups.length === 1 ? "" : "s"}
             </span>
             <button
               onClick={deleteAll}
@@ -1303,13 +1330,7 @@ const VOICES = [
   { id: "kPtEHAvRnjUJFv7SK9WI", name: "Glitch" },
 ] as const;
 
-function MediaEditor({
-  q,
-  setQ,
-}: {
-  q: DraftQuestion;
-  setQ: (next: DraftQuestion) => void;
-}) {
+function MediaEditor({ q, setQ }: { q: DraftQuestion; setQ: (next: DraftQuestion) => void }) {
   const genImg = useServerFn(generateQuestionImage);
   const genVoice = useServerFn(generateQuestionVoice);
   const signFn = useServerFn(signQuestionMedia);
@@ -1430,7 +1451,6 @@ function MediaEditor({
       setBusy(false);
     }
   }
-
 
   async function handleVideoUpload(file: File) {
     if (file.size > 25 * 1024 * 1024) {
@@ -1600,7 +1620,8 @@ function MediaEditor({
                 className="block w-full text-sm"
               />
               <p className="text-xs text-muted-foreground">
-                MP3/M4A/WAV under 15 MB. The host TV will auto-play the clip once when the round starts.
+                MP3/M4A/WAV under 15 MB. The host TV will auto-play the clip once when the round
+                starts.
               </p>
             </>
           ) : (
@@ -1688,16 +1709,14 @@ function MediaEditor({
             </div>
           )}
           <p className="text-xs text-muted-foreground">
-            MP4/WebM/MOV under 25 MB. The host TV will auto-play the clip once when the round starts.
+            MP4/WebM/MOV under 25 MB. The host TV will auto-play the clip once when the round
+            starts.
           </p>
         </div>
       )}
     </div>
   );
 }
-
-
-
 
 // ===== Gemini paste-in importer =====
 
@@ -1708,7 +1727,7 @@ type ParsedRow = {
   ok: boolean;
   error?: string;
   dbDup?: { category: string };
-  raw: any;
+  raw: Record<string, unknown>;
   row?: {
     category: string;
     subcategory: null;
@@ -1790,9 +1809,7 @@ If you can't fit all questions in one reply, output as many complete objects as 
 }
 
 function normalizeQuotes(s: string): string {
-  return s
-    .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
-    .replace(/[\u201C\u201D\u201E\u201F]/g, '"');
+  return s.replace(/[\u2018\u2019\u201A\u201B]/g, "'").replace(/[\u201C\u201D\u201E\u201F]/g, '"');
 }
 
 function stripTrailingCommas(s: string): string {
@@ -1815,12 +1832,21 @@ function extractJsonObjects(text: string): unknown[] {
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (inStr) {
-      if (escape) { escape = false; continue; }
-      if (c === "\\") { escape = true; continue; }
+      if (escape) {
+        escape = false;
+        continue;
+      }
+      if (c === "\\") {
+        escape = true;
+        continue;
+      }
       if (c === '"') inStr = false;
       continue;
     }
-    if (c === '"') { inStr = true; continue; }
+    if (c === '"') {
+      inStr = true;
+      continue;
+    }
     if (c === "{") {
       if (depth === 0) start = i;
       depth++;
@@ -1851,16 +1877,21 @@ function extractJsonObjects(text: string): unknown[] {
 function parseGeminiJson(text: string, fallbackCategory: string): ParsedRow[] {
   let cleaned = normalizeQuotes(text).trim();
   // Strip ```json fences anywhere (not just at start/end)
-  cleaned = cleaned.replace(/```(?:json|JSON)?/g, "").replace(/```/g, "").trim();
+  cleaned = cleaned
+    .replace(/```(?:json|JSON)?/g, "")
+    .replace(/```/g, "")
+    .trim();
 
-  let arr: any[] = [];
+  let arr: unknown[] = [];
 
   // Fast path: clean JSON array or object with { questions: [...] }
   const tryWhole = () => {
     try {
-      const v = JSON.parse(stripTrailingCommas(cleaned));
+      const v: unknown = JSON.parse(stripTrailingCommas(cleaned));
       if (Array.isArray(v)) return v;
-      if (Array.isArray((v as any)?.questions)) return (v as any).questions;
+      if (v && typeof v === "object" && "questions" in v && Array.isArray(v.questions)) {
+        return v.questions;
+      }
     } catch {
       // fall through
     }
@@ -1874,14 +1905,18 @@ function parseGeminiJson(text: string, fallbackCategory: string): ParsedRow[] {
     //   - NDJSON (one object per line)
     //   - prose mixed with objects
     //   - truncated arrays where the trailing ] is missing
-    arr = extractJsonObjects(cleaned) as any[];
+    arr = extractJsonObjects(cleaned);
   }
 
   if (!arr.length) throw new Error("No questions found in the pasted text.");
 
-  return arr.map((raw): ParsedRow => {
+  return arr.map((value): ParsedRow => {
+    const raw = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
     const errs: string[] = [];
-    const get = (k: string) => (typeof raw?.[k] === "string" ? raw[k].trim() : "");
+    const get = (key: string) => {
+      const value = raw[key];
+      return typeof value === "string" ? value.trim() : "";
+    };
     const category = get("category") || fallbackCategory;
     const question_text = get("question_text");
     const correct_answer = get("correct_answer");
@@ -1900,7 +1935,8 @@ function parseGeminiJson(text: string, fallbackCategory: string): ParsedRow[] {
     ] as const) {
       if (!v) errs.push(`${k} missing`);
     }
-    if (!DIFFICULTIES.includes(difficultyRaw as Diff)) errs.push(`bad difficulty "${difficultyRaw}"`);
+    if (!DIFFICULTIES.includes(difficultyRaw as Diff))
+      errs.push(`bad difficulty "${difficultyRaw}"`);
     const norm = (s: string) => s.trim().toLowerCase();
     const set = new Set([norm(correct_answer), norm(wrong_1), norm(wrong_2), norm(wrong_3)]);
     if (set.size !== 4) errs.push("answers not distinct");
@@ -1926,9 +1962,6 @@ function parseGeminiJson(text: string, fallbackCategory: string): ParsedRow[] {
     };
   });
 }
-
-
-
 
 const IMPORT_CHUNK = 200;
 
@@ -1968,9 +2001,10 @@ function GeminiImporter({
     return out;
   }
 
-
-
-  const prompt = useMemo(() => buildGeminiPrompt(category, count, difficulty), [category, count, difficulty]);
+  const prompt = useMemo(
+    () => buildGeminiPrompt(category, count, difficulty),
+    [category, count, difficulty],
+  );
 
   function copyPrompt() {
     navigator.clipboard.writeText(prompt).then(
@@ -1992,7 +2026,10 @@ function GeminiImporter({
     for (const r of rows) {
       if (r.ok && r.row) {
         const k = dedupeKey(r.row.question_text);
-        if (existingKeys.has(k)) { stagedDupes++; continue; }
+        if (existingKeys.has(k)) {
+          stagedDupes++;
+          continue;
+        }
         existingKeys.add(k);
       }
       candidates.push(r);
@@ -2057,10 +2094,10 @@ function GeminiImporter({
     }
   }
 
-
   function clearStaged() {
     if (!staged.length) return;
-    if (!window.confirm(`Clear ${staged.length} staged question${staged.length === 1 ? "" : "s"}?`)) return;
+    if (!window.confirm(`Clear ${staged.length} staged question${staged.length === 1 ? "" : "s"}?`))
+      return;
     setStaged([]);
     setSkip(new Set());
   }
@@ -2098,7 +2135,9 @@ function GeminiImporter({
           .map((r) => (r.ok ? `${r.res.meta.emoji} ${r.res.meta.name}` : ""))
           .filter(Boolean);
         if (created.length) {
-          toast.success(`Added ${created.length} new categor${created.length === 1 ? "y" : "ies"}: ${created.join(", ")}`);
+          toast.success(
+            `Added ${created.length} new categor${created.length === 1 ? "y" : "ies"}: ${created.join(", ")}`,
+          );
           try {
             const refreshed = await listCategoryMetaFn();
             setCategoryMetaCache(refreshed.meta);
@@ -2108,7 +2147,9 @@ function GeminiImporter({
         }
         const failed = results.filter((r) => !r.ok);
         if (failed.length) {
-          toast.error(`Could not register ${failed.length} categor${failed.length === 1 ? "y" : "ies"} — imports will still proceed.`);
+          toast.error(
+            `Could not register ${failed.length} categor${failed.length === 1 ? "y" : "ies"} — imports will still proceed.`,
+          );
         }
       }
     } catch (e) {
@@ -2139,13 +2180,17 @@ function GeminiImporter({
         toast.info("Generating voice narration… this may take a minute.");
         try {
           const b = await bakeFn({ data: { limit: Math.max(imported, 50) } });
-          toast.success(`Prompt voice baked: ${b.baked} new, ${b.skipped} already done${b.errors.length ? `, ${b.errors.length} failed` : ""}`);
+          toast.success(
+            `Prompt voice baked: ${b.baked} new, ${b.skipped} already done${b.errors.length ? `, ${b.errors.length} failed` : ""}`,
+          );
         } catch (e) {
           toast.error(`Prompt TTS bake failed: ${(e as Error).message}`);
         }
         try {
           const e2 = await bakeExplanationFn({ data: { limit: Math.max(imported, 50) } });
-          toast.success(`Did You Know baked: ${e2.baked} new, ${e2.skipped} already done${e2.errors.length ? `, ${e2.errors.length} failed` : ""}`);
+          toast.success(
+            `Did You Know baked: ${e2.baked} new, ${e2.skipped} already done${e2.errors.length ? `, ${e2.errors.length} failed` : ""}`,
+          );
         } catch (e) {
           toast.error(`Did You Know bake failed: ${(e as Error).message}`);
         }
@@ -2168,7 +2213,8 @@ function GeminiImporter({
         <div>
           <h2 className="text-xl font-bold">Import from Gemini (free)</h2>
           <p className="text-sm text-muted-foreground">
-            Generate batches in Gemini and paste each one in. Add as many as you want, then import the whole stack at once.
+            Generate batches in Gemini and paste each one in. Add as many as you want, then import
+            the whole stack at once.
           </p>
         </div>
       </div>
@@ -2190,7 +2236,9 @@ function GeminiImporter({
         </label>
         <label className="text-sm">
           <div className="mb-1 text-muted-foreground">
-            {difficulty === "mixed" ? `Per difficulty (× 4 = ${count * 4} total)` : "Count per batch"}
+            {difficulty === "mixed"
+              ? `Per difficulty (× 4 = ${count * 4} total)`
+              : "Count per batch"}
           </div>
           <input
             type="number"
@@ -2342,7 +2390,9 @@ function GeminiImporter({
                     />
                   </td>
                   <td className="px-2 py-1.5 text-muted-foreground">{i + 1}</td>
-                  <td className="px-2 py-1.5">{r.row?.question_text ?? String(r.raw?.question_text ?? "—")}</td>
+                  <td className="px-2 py-1.5">
+                    {r.row?.question_text ?? String(r.raw?.question_text ?? "—")}
+                  </td>
                   <td className="px-2 py-1.5">{r.row?.correct_answer ?? "—"}</td>
                   <td className="px-2 py-1.5">{r.row?.difficulty ?? "—"}</td>
                   <td className="px-2 py-1.5">
@@ -2361,4 +2411,3 @@ function GeminiImporter({
     </section>
   );
 }
-

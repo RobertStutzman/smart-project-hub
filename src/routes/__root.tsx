@@ -20,7 +20,6 @@ import { setCategoryMetaCache } from "@/lib/categories";
 import { listCategoryMeta } from "@/lib/categories.functions";
 import { Toaster } from "sonner";
 
-
 function NotFoundComponent() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -65,33 +64,45 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (!isStaleChunk || alreadyReloaded) return;
-    try { window.sessionStorage.setItem(RELOAD_FLAG, "1"); } catch {}
+    try {
+      window.sessionStorage.setItem(RELOAD_FLAG, "1");
+    } catch {
+      /* Continue loading when storage or browser cleanup is unavailable. */
+    }
     window.location.reload();
   }, [isStaleChunk, alreadyReloaded]);
 
-  const title = isStaleChunk && alreadyReloaded
-    ? "A new version was deployed"
-    : "This page didn't load";
-  const body = isStaleChunk && alreadyReloaded
-    ? "Tap Refresh to load the latest version. If it happens again, use Hard refresh to clear the cache."
-    : isStaleChunk
-      ? "Refreshing to pick up the latest version…"
-      : "Something went wrong on our end. The exact error is below — screenshot it if you're reporting a bug.";
+  const title =
+    isStaleChunk && alreadyReloaded ? "A new version was deployed" : "This page didn't load";
+  const body =
+    isStaleChunk && alreadyReloaded
+      ? "Tap Refresh to load the latest version. If it happens again, use Hard refresh to clear the cache."
+      : isStaleChunk
+        ? "Refreshing to pick up the latest version…"
+        : "Something went wrong on our end. The exact error is below — screenshot it if you're reporting a bug.";
 
   async function hardRefresh() {
-    try { window.sessionStorage.removeItem(RELOAD_FLAG); } catch {}
+    try {
+      window.sessionStorage.removeItem(RELOAD_FLAG);
+    } catch {
+      /* Continue loading when storage or browser cleanup is unavailable. */
+    }
     try {
       if ("caches" in window) {
         const keys = await caches.keys();
         await Promise.all(keys.map((k) => caches.delete(k)));
       }
-    } catch {}
+    } catch {
+      /* Continue loading when storage or browser cleanup is unavailable. */
+    }
     try {
       if ("serviceWorker" in navigator) {
         const regs = await navigator.serviceWorker.getRegistrations();
         await Promise.all(regs.map((r) => r.unregister()));
       }
-    } catch {}
+    } catch {
+      /* Continue loading when storage or browser cleanup is unavailable. */
+    }
     // Cache-buster query param forces the browser to bypass its cached index.
     const url = new URL(window.location.href);
     url.searchParams.set("_r", String(Date.now()));
@@ -112,7 +123,11 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
           <button
             onClick={() => {
               if (isStaleChunk) {
-                try { window.sessionStorage.removeItem(RELOAD_FLAG); } catch {}
+                try {
+                  window.sessionStorage.removeItem(RELOAD_FLAG);
+                } catch {
+                  /* Continue loading when storage or browser cleanup is unavailable. */
+                }
                 window.location.reload();
                 return;
               }
@@ -141,7 +156,6 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   );
 }
 
-
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
     meta: [
@@ -153,18 +167,37 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-title", content: "Drop Trivia" },
       { name: "mobile-web-app-capable", content: "yes" },
       { title: "Lovable App" },
-      { name: "description", content: "A multiplayer trivia game app for hosts and mobile players, featuring AI-driven mechanics and Twitch integration." },
+      {
+        name: "description",
+        content:
+          "A multiplayer trivia game app for hosts and mobile players, featuring AI-driven mechanics and Twitch integration.",
+      },
       { name: "author", content: "Lovable" },
       { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "A multiplayer trivia game app for hosts and mobile players, featuring AI-driven mechanics and Twitch integration." },
+      {
+        property: "og:description",
+        content:
+          "A multiplayer trivia game app for hosts and mobile players, featuring AI-driven mechanics and Twitch integration.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "twitter:site", content: "@Lovable" },
       { name: "twitter:title", content: "Lovable App" },
-      { name: "twitter:description", content: "A multiplayer trivia game app for hosts and mobile players, featuring AI-driven mechanics and Twitch integration." },
-      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/23241cea-4190-4f19-9895-86741a625813/id-preview-cbf6dd3f--a53d90a6-85a1-4b52-914d-2e46615cb4a6.lovable.app-1780078943214.png" },
-      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/23241cea-4190-4f19-9895-86741a625813/id-preview-cbf6dd3f--a53d90a6-85a1-4b52-914d-2e46615cb4a6.lovable.app-1780078943214.png" },
-
+      {
+        name: "twitter:description",
+        content:
+          "A multiplayer trivia game app for hosts and mobile players, featuring AI-driven mechanics and Twitch integration.",
+      },
+      {
+        property: "og:image",
+        content:
+          "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/23241cea-4190-4f19-9895-86741a625813/id-preview-cbf6dd3f--a53d90a6-85a1-4b52-914d-2e46615cb4a6.lovable.app-1780078943214.png",
+      },
+      {
+        name: "twitter:image",
+        content:
+          "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/23241cea-4190-4f19-9895-86741a625813/id-preview-cbf6dd3f--a53d90a6-85a1-4b52-914d-2e46615cb4a6.lovable.app-1780078943214.png",
+      },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
@@ -180,7 +213,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600;700&family=EB+Garamond:wght@400;600&family=Cinzel:wght@500;700&family=Press+Start+2P&family=VT323&display=swap",
       },
     ],
-
   }),
   shellComponent: RootShell,
   component: RootComponent,
@@ -251,7 +283,11 @@ function RootComponent() {
       e.preventDefault();
       const already = window.sessionStorage.getItem(RELOAD_FLAG) === "1";
       if (already) return;
-      try { window.sessionStorage.setItem(RELOAD_FLAG, "1"); } catch {}
+      try {
+        window.sessionStorage.setItem(RELOAD_FLAG, "1");
+      } catch {
+        /* Continue loading when storage or browser cleanup is unavailable. */
+      }
       window.location.reload();
     };
     const onUnhandledRejection = (e: PromiseRejectionEvent) => {
@@ -260,13 +296,21 @@ function RootComponent() {
       e.preventDefault();
       const already = window.sessionStorage.getItem(RELOAD_FLAG) === "1";
       if (already) return;
-      try { window.sessionStorage.setItem(RELOAD_FLAG, "1"); } catch {}
+      try {
+        window.sessionStorage.setItem(RELOAD_FLAG, "1");
+      } catch {
+        /* Continue loading when storage or browser cleanup is unavailable. */
+      }
       window.location.reload();
     };
     window.addEventListener("vite:preloadError", onPreloadError);
     window.addEventListener("unhandledrejection", onUnhandledRejection);
     // Clear the guard once the app has successfully hydrated a fresh build.
-    try { window.sessionStorage.removeItem(RELOAD_FLAG); } catch {}
+    try {
+      window.sessionStorage.removeItem(RELOAD_FLAG);
+    } catch {
+      /* Continue loading when storage or browser cleanup is unavailable. */
+    }
 
     return () => {
       window.removeEventListener("pointerdown", tryUnlock, true);
@@ -276,7 +320,6 @@ function RootComponent() {
       window.removeEventListener("unhandledrejection", onUnhandledRejection);
     };
   }, []);
-
 
   // Load DB-backed category metadata (emoji + off-by-default flags) once on
   // mount. Lets new categories added via the Gemini importer show their real
@@ -310,4 +353,3 @@ function RootComponent() {
     </QueryClientProvider>
   );
 }
-

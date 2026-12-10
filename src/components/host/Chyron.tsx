@@ -62,7 +62,9 @@ export function Chyron() {
   useEffect(() => {
     const id = window.setInterval(() => {
       const now = Date.now();
-      setItems((prev) => (prev.some((x) => x.expiresAt <= now) ? prev.filter((x) => x.expiresAt > now) : prev));
+      setItems((prev) =>
+        prev.some((x) => x.expiresAt <= now) ? prev.filter((x) => x.expiresAt > now) : prev,
+      );
     }, 250);
     return () => window.clearInterval(id);
   }, []);

@@ -44,7 +44,16 @@ export function PlayerVictoryScreen({ me, rank, totalPlayers, roomCode }: Props)
           ? ["#a78bfa", "#f0abfc", "#fcd34d", "#fff"]
           : ["#94a3b8", "#cbd5e1", "#e2e8f0"];
 
-    type P = { x: number; y: number; vx: number; vy: number; r: number; c: string; a: number; spin: number };
+    type P = {
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      r: number;
+      c: string;
+      a: number;
+      spin: number;
+    };
     const parts: P[] = Array.from({ length: count }, () => ({
       x: canvas.width / 2,
       y: -10,
@@ -96,15 +105,22 @@ export function PlayerVictoryScreen({ me, rank, totalPlayers, roomCode }: Props)
     : rank === 2
       ? { text: "🥈 RUNNER-UP", from: "from-slate-200", to: "to-slate-400", tint: "text-slate-900" }
       : rank === 3
-        ? { text: "🥉 THIRD PLACE", from: "from-orange-300", to: "to-orange-500", tint: "text-orange-950" }
-        : { text: `#${rank} of ${totalPlayers}`, from: "from-violet-400", to: "to-fuchsia-500", tint: "text-white" };
+        ? {
+            text: "🥉 THIRD PLACE",
+            from: "from-orange-300",
+            to: "to-orange-500",
+            tint: "text-orange-950",
+          }
+        : {
+            text: `#${rank} of ${totalPlayers}`,
+            from: "from-violet-400",
+            to: "to-fuchsia-500",
+            tint: "text-white",
+          };
 
   return (
     <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden py-2">
-      <canvas
-        ref={canvasRef}
-        className="pointer-events-none absolute inset-0 h-full w-full"
-      />
+      <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full" />
       {/* Ribbon */}
       <div
         className={`relative mb-3 rounded-full bg-gradient-to-r ${ribbon.from} ${ribbon.to} px-5 py-1.5 text-xs font-black uppercase tracking-[0.25em] ${ribbon.tint} shadow-[0_8px_30px_-8px_rgba(251,191,36,0.6)] ${isChamp ? "animate-pulse" : ""}`}

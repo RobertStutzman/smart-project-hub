@@ -169,7 +169,7 @@ function dict(): Dict {
 }
 
 export function t(key: keyof (typeof STRINGS)["en"] | string): string {
-  return dict()[key as string] ?? (STRINGS.en[key as string] ?? (key as string));
+  return dict()[key as string] ?? STRINGS.en[key as string] ?? (key as string);
 }
 
 export function currentLang(): string {

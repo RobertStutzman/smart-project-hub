@@ -167,7 +167,8 @@ export const TEMPLATES_ADULT: Record<LiveMoment, Template[]> = {
     (c) => `Spotted: ${c.nickname}. Still in this. Technically. Barely.`,
     (c) => `${c.nickname} is here. That counts for something. Barely.`,
     (c) => `Big silent fuckin energy from ${c.nickname}.`,
-    (c) => `${c.nickname}, showing up is half the battle. The other half is points. You have neither.`,
+    (c) =>
+      `${c.nickname}, showing up is half the battle. The other half is points. You have neither.`,
     (c) => `${c.nickname} lurking. Calculating. Mid.`,
   ],
   bandwagon: [

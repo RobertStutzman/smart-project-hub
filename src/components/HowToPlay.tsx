@@ -79,7 +79,13 @@ export function HowToPlay({ onComplete }: { onComplete: () => void }) {
 
   useEffect(() => {
     function skip(e: KeyboardEvent | MouseEvent) {
-      if (e instanceof KeyboardEvent && e.code !== "Enter" && e.code !== "Space" && e.code !== "Escape") return;
+      if (
+        e instanceof KeyboardEvent &&
+        e.code !== "Enter" &&
+        e.code !== "Space" &&
+        e.code !== "Escape"
+      )
+        return;
       void import("@/lib/elf-voice").then(({ cancelElfSpeech }) => cancelElfSpeech());
       onComplete();
     }

@@ -65,9 +65,7 @@ export const FUNNY_BANK: FunnySound[] = [
   { id: "vineboom", label: "Vine Boom", url: vineboom.url, volume: 0.95 },
 ];
 
-const BANK_BY_ID: Record<string, FunnySound> = Object.fromEntries(
-  FUNNY_BANK.map((c) => [c.id, c]),
-);
+const BANK_BY_ID: Record<string, FunnySound> = Object.fromEntries(FUNNY_BANK.map((c) => [c.id, c]));
 
 // Stable string hash (FNV-1a 32-bit) → bank index. Used as a fallback when a
 // player row predates the funny_sound_id column.
@@ -159,6 +157,11 @@ export function preloadFunnyBank() {
 export function stopAllFunnySounds() {
   if (typeof window === "undefined") return;
   for (const a of pool.values()) {
-    try { a.pause(); a.currentTime = 0; } catch { /* ignore */ }
+    try {
+      a.pause();
+      a.currentTime = 0;
+    } catch {
+      /* ignore */
+    }
   }
 }

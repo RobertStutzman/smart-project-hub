@@ -34,12 +34,27 @@ try {
       '00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001',7
     );
   `);
-  await db.exec(await readFile(new URL("../supabase/migrations/20261202042000_commit_question_result.sql", import.meta.url), "utf8"));
+  await db.exec(
+    await readFile(
+      new URL("../supabase/migrations/20261202042000_commit_question_result.sql", import.meta.url),
+      "utf8",
+    ),
+  );
   const player = {
-    id: "00000000-0000-0000-0000-000000000002", score: 17, current_round_score: 10,
-    streak_count: 1, last_answer_correct: true, used_2x: false, pending_2x: false,
-    current_round_fastest: true, correct_count: 1, wrong_count: 0, best_streak: 1,
-    total_response_ms: 572, answered_count: 1, fastest_count: 1,
+    id: "00000000-0000-0000-0000-000000000002",
+    score: 17,
+    current_round_score: 10,
+    streak_count: 1,
+    last_answer_correct: true,
+    used_2x: false,
+    pending_2x: false,
+    current_round_fastest: true,
+    correct_count: 1,
+    wrong_count: 0,
+    best_streak: 1,
+    total_response_ms: 572,
+    answered_count: 1,
+    fastest_count: 1,
   };
   const roomId = "00000000-0000-0000-0000-000000000001";
   const start = "2026-12-02T12:00:00Z";
@@ -54,7 +69,8 @@ try {
   const getScore = async () => (await db.query("SELECT score FROM players")).rows[0].score;
 
   // Check service-role-only configuration as database metadata.
-  const signature = "public.commit_question_result(uuid,timestamptz,integer,jsonb,integer,integer,bigint)";
+  const signature =
+    "public.commit_question_result(uuid,timestamptz,integer,jsonb,integer,integer,bigint)";
   const { rows: access } = await db.query(
     "SELECT has_function_privilege('anon', $1, 'EXECUTE') AS anon, has_function_privilege('authenticated', $1, 'EXECUTE') AS authenticated, has_function_privilege('service_role', $1, 'EXECUTE') AS service",
     [signature],
@@ -76,11 +92,20 @@ try {
   assert.equal(await getScore(), 17);
   assert.equal(await score(), false);
   assert.equal(await getScore(), 17);
-  const { rows: stats } = await db.query("SELECT times_answered, times_correct, total_response_ms FROM questions");
-  assert.deepEqual({ ...stats[0], total_response_ms: Number(stats[0].total_response_ms) }, {
-    times_answered: 1, times_correct: 1, total_response_ms: 572,
-  });
-  console.log("Local PostgreSQL: permissions, stale-request guard, atomic rollback, single reveal and stats passed.");
+  const { rows: stats } = await db.query(
+    "SELECT times_answered, times_correct, total_response_ms FROM questions",
+  );
+  assert.deepEqual(
+    { ...stats[0], total_response_ms: Number(stats[0].total_response_ms) },
+    {
+      times_answered: 1,
+      times_correct: 1,
+      total_response_ms: 572,
+    },
+  );
+  console.log(
+    "Local PostgreSQL: permissions, stale-request guard, atomic rollback, single reveal and stats passed.",
+  );
 } finally {
   await db.close();
 }

@@ -17,7 +17,6 @@ const BEAT_EXIT = { opacity: 0, y: -14 };
 const BEAT_MS = 5200;
 const SCOREBOARD_MS = 7800;
 
-
 type Player = {
   id: string;
   nickname: string;
@@ -100,24 +99,22 @@ export function RoundRecapReel({ players, roundNumber, triggerKey, onDone }: Pro
       byRoundDesc.find((p) => (p.current_round_score ?? 0) > 0) ??
       null;
 
-    const streakKing = [...real].sort(
-      (a, b) => (b.streak_count ?? 0) - (a.streak_count ?? 0),
-    )[0];
+    const streakKing = [...real].sort((a, b) => (b.streak_count ?? 0) - (a.streak_count ?? 0))[0];
     const hasStreak = (streakKing?.streak_count ?? 0) >= 2;
 
     // Wooden Spoon: lowest current_round_score; require at least 2 real players
     // and skip if everyone tied at the top (no spread).
     const woodenSpoon =
       real.length >= 2 &&
-      (byRoundDesc[0]?.current_round_score ?? 0) !==
-        (byRoundAsc[0]?.current_round_score ?? 0)
+      (byRoundDesc[0]?.current_round_score ?? 0) !== (byRoundAsc[0]?.current_round_score ?? 0)
         ? byRoundAsc[0]
         : null;
 
     // Goose Eggs: only call out players who actually scored 0 this round AND
     // are NOT the current overall leader (avoid roasting the top scorer for
     // a quiet round).
-    const overallLeaderId = [...real].sort((a, b) => (b.score ?? 0) - (a.score ?? 0))[0]?.id ?? null;
+    const overallLeaderId =
+      [...real].sort((a, b) => (b.score ?? 0) - (a.score ?? 0))[0]?.id ?? null;
     const zeroes = real.filter(
       (p) => (p.current_round_score ?? 0) === 0 && p.id !== overallLeaderId,
     );
@@ -131,17 +128,21 @@ export function RoundRecapReel({ players, roundNumber, triggerKey, onDone }: Pro
       [...real].sort((a, b) => b.score - a.score).forEach((p, i) => currRanks.set(p.id, i));
       const prevRanks = new Map<string, number>();
       [...real]
-        .sort((a, b) => (b.score - (b.current_round_score ?? 0)) - (a.score - (a.current_round_score ?? 0)))
+        .sort(
+          (a, b) =>
+            b.score - (b.current_round_score ?? 0) - (a.score - (a.current_round_score ?? 0)),
+        )
         .forEach((p, i) => prevRanks.set(p.id, i));
       for (const p of real) {
         const delta = (prevRanks.get(p.id) ?? 0) - (currRanks.get(p.id) ?? 0);
-        if (delta > 0 && (!biggestClimb || delta > biggestClimb.ranks)) biggestClimb = { p, ranks: delta };
-        if (delta < 0 && (!biggestDrop || delta < -biggestDrop.ranks)) biggestDrop = { p, ranks: -delta };
+        if (delta > 0 && (!biggestClimb || delta > biggestClimb.ranks))
+          biggestClimb = { p, ranks: delta };
+        if (delta < 0 && (!biggestDrop || delta < -biggestDrop.ranks))
+          biggestDrop = { p, ranks: -delta };
       }
     }
 
     const list: Beat[] = [];
-
 
     // beat: Round splash
     list.push({
@@ -211,10 +212,10 @@ export function RoundRecapReel({ players, roundNumber, triggerKey, onDone }: Pro
                   rank === 1
                     ? "bg-amber-300 text-amber-950"
                     : rank === 2
-                    ? "bg-zinc-200 text-zinc-900"
-                    : rank === 3
-                    ? "bg-orange-400 text-orange-950"
-                    : "bg-white/10 text-white/80";
+                      ? "bg-zinc-200 text-zinc-900"
+                      : rank === 3
+                        ? "bg-orange-400 text-orange-950"
+                        : "bg-white/10 text-white/80";
                 const barTone =
                   rank === 1
                     ? "bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500"
@@ -227,26 +228,35 @@ export function RoundRecapReel({ players, roundNumber, triggerKey, onDone }: Pro
                     transition={{ delay: 0.2 + i * 0.08, duration: 0.3, ease: "easeOut" }}
                     className="flex items-center gap-3 px-4 py-2.5 sm:gap-4 sm:px-5"
                   >
-                    <div className={`grid h-8 w-8 shrink-0 place-items-center rounded-full font-display text-sm font-black ${badgeBg}`}>
+                    <div
+                      className={`grid h-8 w-8 shrink-0 place-items-center rounded-full font-display text-sm font-black ${badgeBg}`}
+                    >
                       {rank}
                     </div>
-                    <Avatar
-                      p={p}
-                      size="h-10 w-10 sm:h-11 sm:w-11"
-                      ring="border-white/20"
-                      glow=""
-                    />
+                    <Avatar p={p} size="h-10 w-10 sm:h-11 sm:w-11" ring="border-white/20" glow="" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 truncate font-display text-base font-bold uppercase tracking-wide text-white sm:text-lg">
                         <span className="truncate">{p.nickname}</span>
-                        {p.current_round_fastest && <span title="Fastest" className="text-xs">⚡</span>}
-                        {(p.streak_count ?? 0) >= 3 && <span title="On fire" className="text-xs">🔥</span>}
+                        {p.current_round_fastest && (
+                          <span title="Fastest" className="text-xs">
+                            ⚡
+                          </span>
+                        )}
+                        {(p.streak_count ?? 0) >= 3 && (
+                          <span title="On fire" className="text-xs">
+                            🔥
+                          </span>
+                        )}
                       </div>
                       <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white/[0.06] shadow-inner">
                         <motion.div
                           initial={{ width: 0 }}
                           animate={{ width: `${pct}%` }}
-                          transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1], delay: 0.35 + i * 0.08 }}
+                          transition={{
+                            duration: 0.7,
+                            ease: [0.22, 1, 0.36, 1],
+                            delay: 0.35 + i * 0.08,
+                          }}
                           className={`h-full rounded-full ${barTone} shadow-[0_0_14px_rgba(255,255,255,0.1)_inset]`}
                         />
                       </div>
@@ -294,7 +304,11 @@ export function RoundRecapReel({ players, roundNumber, triggerKey, onDone }: Pro
             transition={BEAT_T}
             className="flex max-w-[92vw] items-center gap-5 overflow-hidden text-left sm:gap-6"
           >
-            <Avatar p={fastest} ring="border-rose-300/70" glow="shadow-[0_0_60px_oklch(0.7_0.2_20/0.55)]" />
+            <Avatar
+              p={fastest}
+              ring="border-rose-300/70"
+              glow="shadow-[0_0_60px_oklch(0.7_0.2_20/0.55)]"
+            />
             <div>
               <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.4em] text-rose-300">
                 ⚡ Fastest finger
@@ -333,7 +347,12 @@ export function RoundRecapReel({ players, roundNumber, triggerKey, onDone }: Pro
             transition={BEAT_T}
             className="flex max-w-[92vw] items-center gap-5 overflow-hidden text-left sm:gap-6"
           >
-            <Avatar p={streakKing} size="h-32 w-32" ring="border-orange-400/80" glow="shadow-[0_0_70px_oklch(0.75_0.2_50/0.7)]" />
+            <Avatar
+              p={streakKing}
+              size="h-32 w-32"
+              ring="border-orange-400/80"
+              glow="shadow-[0_0_70px_oklch(0.75_0.2_50/0.7)]"
+            />
             <div>
               <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.4em] text-orange-300">
                 🔥 Hot streak
@@ -526,7 +545,12 @@ export function RoundRecapReel({ players, roundNumber, triggerKey, onDone }: Pro
             transition={BEAT_T}
             className="flex max-w-[92vw] items-center gap-5 overflow-hidden text-left sm:gap-6"
           >
-            <Avatar p={climber.p} size="h-32 w-32" ring="border-emerald-300/80" glow="shadow-[0_0_70px_oklch(0.75_0.2_150/0.65)]" />
+            <Avatar
+              p={climber.p}
+              size="h-32 w-32"
+              ring="border-emerald-300/80"
+              glow="shadow-[0_0_70px_oklch(0.75_0.2_150/0.65)]"
+            />
             <div>
               <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.4em] text-emerald-300">
                 📈 Biggest climb
@@ -563,7 +587,13 @@ export function RoundRecapReel({ players, roundNumber, triggerKey, onDone }: Pro
             transition={BEAT_T}
             className="flex max-w-[92vw] items-center gap-5 overflow-hidden text-left sm:gap-6"
           >
-            <Avatar p={faller.p} size="h-32 w-32" desat ring="border-rose-300/70" glow="shadow-[0_0_60px_oklch(0.5_0.2_25/0.55)]" />
+            <Avatar
+              p={faller.p}
+              size="h-32 w-32"
+              desat
+              ring="border-rose-300/70"
+              glow="shadow-[0_0_60px_oklch(0.5_0.2_25/0.55)]"
+            />
             <div>
               <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.4em] text-rose-300">
                 📉 Free fall
@@ -579,8 +609,6 @@ export function RoundRecapReel({ players, roundNumber, triggerKey, onDone }: Pro
         ),
       });
     }
-
-
 
     // beat: To the board
     list.push({
@@ -661,13 +689,9 @@ export function RoundRecapReel({ players, roundNumber, triggerKey, onDone }: Pro
 
       <div className="relative grid h-full min-h-0 place-items-center overflow-hidden p-5 sm:p-7">
         <AnimatePresence mode="wait">
-          {current ? (
-            <Fragment key={current.key}>{current.render()}</Fragment>
-          ) : null}
+          {current ? <Fragment key={current.key}>{current.render()}</Fragment> : null}
         </AnimatePresence>
       </div>
-
-
 
       {/* progress pips */}
       <div className="absolute bottom-6 left-1/2 flex -translate-x-1/2 gap-2">

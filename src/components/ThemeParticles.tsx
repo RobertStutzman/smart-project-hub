@@ -50,8 +50,12 @@ export function ThemeParticles() {
     sprite.height = SPRITE;
     const sctx = sprite.getContext("2d")!;
     const grad = sctx.createRadialGradient(
-      SPRITE / 2, SPRITE / 2, 0,
-      SPRITE / 2, SPRITE / 2, SPRITE / 2,
+      SPRITE / 2,
+      SPRITE / 2,
+      0,
+      SPRITE / 2,
+      SPRITE / 2,
+      SPRITE / 2,
     );
     grad.addColorStop(0, "hsla(38, 100%, 70%, 1)");
     grad.addColorStop(0.35, "hsla(35, 95%, 60%, 0.55)");
@@ -74,8 +78,7 @@ export function ThemeParticles() {
     }
 
     let raf = 0;
-    const isRunning = () =>
-      !document.hidden && !reduced && particlesEnabled;
+    const isRunning = () => !document.hidden && !reduced && particlesEnabled;
     let running = isRunning();
 
     function frame() {
@@ -127,11 +130,5 @@ export function ThemeParticles() {
     };
   }, []);
 
-  return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden
-      className="pointer-events-none fixed inset-0 z-0"
-    />
-  );
+  return <canvas ref={canvasRef} aria-hidden className="pointer-events-none fixed inset-0 z-0" />;
 }

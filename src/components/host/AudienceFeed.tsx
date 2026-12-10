@@ -1,8 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  subscribeAudienceFeed,
-  type AudienceFeedEvent,
-} from "@/lib/audience-feed";
+import { subscribeAudienceFeed, type AudienceFeedEvent } from "@/lib/audience-feed";
 
 const HOLD_MS = 2500;
 const MAX_VISIBLE = 3;
@@ -35,9 +32,7 @@ export function AudienceFeed() {
         const text =
           e.kind === "react"
             ? `${e.nickname} ${e.emoji ?? ""}`.trim()
-            : `${e.emoji ? e.emoji + " " : ""}${e.nickname}${
-                e.label ? ` · ${e.label}` : ""
-              }`;
+            : `${e.emoji ? e.emoji + " " : ""}${e.nickname}${e.label ? ` · ${e.label}` : ""}`;
         return (
           <div
             key={e.id}

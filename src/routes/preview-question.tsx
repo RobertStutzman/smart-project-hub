@@ -11,7 +11,12 @@ function PreviewPage() {
     <div className="h-screen w-screen bg-black">
       <QuestionStage
         questionText="Which guitar is most associated with Jimi Hendrix?"
-        answers={["Fender Stratocaster", "Gibson Les Paul", "Rickenbacker 360", "Gretsch White Falcon"]}
+        answers={[
+          "Fender Stratocaster",
+          "Gibson Les Paul",
+          "Rickenbacker 360",
+          "Gretsch White Falcon",
+        ]}
         droppedIndexes={[]}
         correctIndex={null}
         secondsLeft={12}

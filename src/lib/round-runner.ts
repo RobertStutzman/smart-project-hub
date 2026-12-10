@@ -79,11 +79,19 @@ class StepRecorder {
   }
 
   fail(id: string, detail: string) {
-    const tail = this.recorder?.data.events.slice(-8).map((e) => `${e.type}@${e.t}`).join(", ") ?? "";
+    const tail =
+      this.recorder?.data.events
+        .slice(-8)
+        .map((e) => `${e.type}@${e.t}`)
+        .join(", ") ?? "";
     this.end(id, "fail", tail ? `${detail} | tail: ${tail}` : detail);
   }
-  pass(id: string, detail?: string) { this.end(id, "pass", detail); }
-  skip(id: string, detail?: string) { this.end(id, "skipped", detail); }
+  pass(id: string, detail?: string) {
+    this.end(id, "pass", detail);
+  }
+  skip(id: string, detail?: string) {
+    this.end(id, "skipped", detail);
+  }
 }
 
 /** Wait for the first event matching `pred` (or timeout). */
@@ -102,7 +110,9 @@ function waitForEvent(
       signal.removeEventListener("abort", onAbort);
       resolve(v);
     };
-    const off = subscribeDebugBus((e) => { if (pred(e)) finish(e); });
+    const off = subscribeDebugBus((e) => {
+      if (pred(e)) finish(e);
+    });
     const t = setTimeout(() => finish(null), timeoutMs);
     const onAbort = () => finish(null);
     signal.addEventListener("abort", onAbort);
@@ -115,7 +125,9 @@ async function collectDuring<T>(
   activeFor: () => Promise<T>,
 ): Promise<{ result: T; events: StampedEvent[] }> {
   const events: StampedEvent[] = [];
-  const off = subscribeDebugBus((e) => { if (pred(e)) events.push(e); });
+  const off = subscribeDebugBus((e) => {
+    if (pred(e)) events.push(e);
+  });
   try {
     const result = await activeFor();
     return { result, events };
@@ -127,11 +139,23 @@ async function collectDuring<T>(
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
     const t = setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => { clearTimeout(t); resolve(); });
+    signal.addEventListener("abort", () => {
+      clearTimeout(t);
+      resolve();
+    });
   });
 
 export async function runScenario(opts: Options): Promise<RunnerReport> {
-  const { scenario, botCount, spawnBots, sendToHost, onStepsChange, onDone, abortSignal, recorder } = opts;
+  const {
+    scenario,
+    botCount,
+    spawnBots,
+    sendToHost,
+    onStepsChange,
+    onDone,
+    abortSignal,
+    recorder,
+  } = opts;
   const rec = new StepRecorder(onStepsChange, recorder);
   const startedAt = Date.now();
 
@@ -148,8 +172,9 @@ export async function runScenario(opts: Options): Promise<RunnerReport> {
       8000,
       abortSignal,
     );
-    if (!lobby) { rec.fail("reset", "Never saw phase.change=lobby within 8s"); }
-    else rec.pass("reset");
+    if (!lobby) {
+      rec.fail("reset", "Never saw phase.change=lobby within 8s");
+    } else rec.pass("reset");
 
     // ── 2. Lobby ambience must fire (or skip if autoplay blocked) ────
     rec.begin("ambience", "Lobby crowd ambience starts within 5s");
@@ -164,7 +189,8 @@ export async function runScenario(opts: Options): Promise<RunnerReport> {
     );
     offBlocked();
     if (amb) rec.pass("ambience", `${(amb as { layer: string }).layer} started`);
-    else if (ambBlocked) rec.skip("ambience", "autoplay blocked — click the host iframe (or use Prime audio)");
+    else if (ambBlocked)
+      rec.skip("ambience", "autoplay blocked — click the host iframe (or use Prime audio)");
     else rec.fail("ambience", "No ambience.start event within 5s (crowd file blocked or silent?)");
 
     if (scenario === "lobbyStress") {
@@ -174,18 +200,28 @@ export async function runScenario(opts: Options): Promise<RunnerReport> {
         emit("parent:new-room");
         const l = await waitForEvent(
           (e) => e.type === "phase.change" && e.phase === "lobby",
-          8000, abortSignal);
-        if (!l) { rec.fail(`stress-${i}`, "lobby phase never returned"); continue; }
+          8000,
+          abortSignal,
+        );
+        if (!l) {
+          rec.fail(`stress-${i}`, "lobby phase never returned");
+          continue;
+        }
         const a = await waitForEvent(
           (e) => e.type === "ambience.start" && (e.layer === "crowd" || e.layer === "chatter"),
-          5000, abortSignal);
+          5000,
+          abortSignal,
+        );
         if (!a) rec.fail(`stress-${i}`, "ambience did not restart");
         else rec.pass(`stress-${i}`);
       }
       const endedAt = Date.now();
       const report: RunnerReport = {
-        scenario, passed: rec.steps.every((s) => s.status === "pass" || s.status === "skipped"),
-        startedAt, endedAt, steps: rec.steps,
+        scenario,
+        passed: rec.steps.every((s) => s.status === "pass" || s.status === "skipped"),
+        startedAt,
+        endedAt,
+        steps: rec.steps,
       };
       onDone(report);
       return report;
@@ -196,20 +232,28 @@ export async function runScenario(opts: Options): Promise<RunnerReport> {
       // then stop (or duck) exactly when gameplay begins.
       rec.begin("hold-lobby", "Crowd stays active for 4s in lobby (no premature stop)");
       let earlyStop: StampedEvent | null = null;
-      let offHold = subscribeDebugBus((e) => {
+      const offHold = subscribeDebugBus((e) => {
         if (e.type === "ambience.stop" && (e.layer === "crowd" || e.layer === "all")) {
           if (!earlyStop) earlyStop = e;
         }
       });
       await sleep(4000, abortSignal);
       offHold();
-      if (earlyStop) rec.fail("hold-lobby", `ambience.stop layer=${(earlyStop as { layer: string }).layer} fired in lobby`);
+      if (earlyStop)
+        rec.fail(
+          "hold-lobby",
+          `ambience.stop layer=${(earlyStop as { layer: string }).layer} fired in lobby`,
+        );
       else rec.pass("hold-lobby");
 
       // Optional: throw a couple bots in so the lobby feels real.
       rec.begin("bots", `Spawn ${Math.min(botCount, 3)} bots`);
-      try { await spawnBots(Math.min(botCount, 3)); rec.pass("bots"); }
-      catch (e) { rec.fail("bots", (e as Error).message); }
+      try {
+        await spawnBots(Math.min(botCount, 3));
+        rec.pass("bots");
+      } catch (e) {
+        rec.fail("bots", (e as Error).message);
+      }
       await sleep(800, abortSignal);
 
       // Track events across the handoff so we can measure timing precisely.
@@ -220,7 +264,8 @@ export async function runScenario(opts: Options): Promise<RunnerReport> {
           e.type === "ambience.start" ||
           e.type === "music.start" ||
           e.type === "phase.change"
-        ) handoffEvents.push(e);
+        )
+          handoffEvents.push(e);
       });
 
       rec.begin("start", "parent:start-game → phase.change=intro");
@@ -228,12 +273,20 @@ export async function runScenario(opts: Options): Promise<RunnerReport> {
       emit("parent:start-game");
       const intro = await waitForEvent(
         (e) => e.type === "phase.change" && e.phase === "intro",
-        8000, abortSignal);
+        8000,
+        abortSignal,
+      );
       if (!intro) {
         offHandoff();
         rec.fail("start", "intro never fired");
         const endedAt = Date.now();
-        const report: RunnerReport = { scenario, passed: false, startedAt, endedAt, steps: rec.steps };
+        const report: RunnerReport = {
+          scenario,
+          passed: false,
+          startedAt,
+          endedAt,
+          steps: rec.steps,
+        };
         onDone(report);
         return report;
       }
@@ -248,18 +301,22 @@ export async function runScenario(opts: Options): Promise<RunnerReport> {
         const found = handoffEvents.find(
           (e) =>
             e.t >= introAt &&
-            (
-              (e.type === "ambience.stop" && (e.layer === "crowd" || e.layer === "all")) ||
-              e.type === "music.start"
-            ),
+            ((e.type === "ambience.stop" && (e.layer === "crowd" || e.layer === "all")) ||
+              e.type === "music.start"),
         );
-        if (found) { duckEvt = found; break; }
+        if (found) {
+          duckEvt = found;
+          break;
+        }
         await sleep(150, abortSignal);
       }
       if (!duckEvt) rec.fail("duck", "no ambience.stop(crowd|all) or music.start after intro");
       else {
         const dt = duckEvt.t - introAt;
-        rec.pass("duck", `${duckEvt.type} ${(duckEvt as { layer?: string; mode?: string }).layer ?? (duckEvt as { mode?: string }).mode ?? ""} at +${dt}ms`);
+        rec.pass(
+          "duck",
+          `${duckEvt.type} ${(duckEvt as { layer?: string; mode?: string }).layer ?? (duckEvt as { mode?: string }).mode ?? ""} at +${dt}ms`,
+        );
       }
 
       // And crowd must NOT restart during question phase.
@@ -270,30 +327,34 @@ export async function runScenario(opts: Options): Promise<RunnerReport> {
       else {
         const restarted = handoffEvents.find(
           (e) =>
-            e.type === "ambience.start" &&
-            e.layer === "crowd" &&
-            e.t > introAt &&
-            e.t <= q.t + 500,
+            e.type === "ambience.start" && e.layer === "crowd" && e.t > introAt && e.t <= q.t + 500,
         );
-        restarted
-          ? rec.fail("silent", `crowd restarted at +${restarted.t - introAt}ms after intro`)
-          : rec.pass("silent");
+        if (restarted)
+          rec.fail("silent", `crowd restarted at +${restarted.t - introAt}ms after intro`);
+        else rec.pass("silent");
       }
 
       const endedAt = Date.now();
       const report: RunnerReport = {
-        scenario, passed: rec.steps.every((s) => s.status === "pass" || s.status === "skipped"),
-        startedAt, endedAt, steps: rec.steps,
+        scenario,
+        passed: rec.steps.every((s) => s.status === "pass" || s.status === "skipped"),
+        startedAt,
+        endedAt,
+        steps: rec.steps,
       };
       onDone(report);
       return report;
     }
 
-
     // ── 3. Spawn bots ─────────────────────────────────────────────────
     rec.begin("bots", `Spawn ${botCount} bots into the lobby`);
-    try { await spawnBots(botCount); rec.pass("bots"); }
-    catch (e) { rec.fail("bots", (e as Error).message); throw e; }
+    try {
+      await spawnBots(botCount);
+      rec.pass("bots");
+    } catch (e) {
+      rec.fail("bots", (e as Error).message);
+      throw e;
+    }
 
     // Give the lobby a beat for bots to be visible.
     await sleep(1000, abortSignal);
@@ -303,8 +364,10 @@ export async function runScenario(opts: Options): Promise<RunnerReport> {
     emit("parent:start-game");
     const intro = await waitForEvent(
       (e) => e.type === "phase.change" && e.phase === "intro",
-      8000, abortSignal);
-    let introFired = !!intro;
+      8000,
+      abortSignal,
+    );
+    const introFired = !!intro;
     if (!intro) rec.fail("start", "Intro phase never fired");
     else rec.pass("start");
 
@@ -319,42 +382,59 @@ export async function runScenario(opts: Options): Promise<RunnerReport> {
       const offCd = subscribeDebugBus((e) => {
         if (e.type === "countdown.show" && e.kind === "big-321") sawBig321 = true;
       });
-      const q = await waitForEvent(
-        (e) => e.type === "question.show",
-        30000, abortSignal);
+      const q = await waitForEvent((e) => e.type === "question.show", 30000, abortSignal);
       offCd();
-      if (!q) { rec.fail(`q-${r}`, "question.show never fired"); break; }
-      if (sawBig321) rec.fail(`q-${r}`, "big-321 countdown fired before question (should be splash+voice)");
-      else rec.pass(`q-${r}`, `question ${(q as { questionNumber: number | null }).questionNumber ?? "?"}`);
+      if (!q) {
+        rec.fail(`q-${r}`, "question.show never fired");
+        break;
+      }
+      if (sawBig321)
+        rec.fail(`q-${r}`, "big-321 countdown fired before question (should be splash+voice)");
+      else
+        rec.pass(
+          `q-${r}`,
+          `question ${(q as { questionNumber: number | null }).questionNumber ?? "?"}`,
+        );
 
       // Timer window assertion
-      const timer = await waitForEvent(
-        (e) => e.type === "timer.start",
-        5000, abortSignal);
+      const timer = await waitForEvent((e) => e.type === "timer.start", 5000, abortSignal);
       rec.begin(`timer-${r}`, isFinalRound ? "Final timer ~30s" : "Question timer 15–25s");
       if (!timer) rec.fail(`timer-${r}`, "no timer.start event");
       else {
         const d = (timer as { durationS: number }).durationS;
         const ok = isFinalRound ? d >= 25 && d <= 40 : d >= 12 && d <= 30;
-        ok ? rec.pass(`timer-${r}`, `${d}s`) : rec.fail(`timer-${r}`, `duration ${d}s outside window`);
+        if (ok) rec.pass(`timer-${r}`, `${d}s`);
+        else rec.fail(`timer-${r}`, `duration ${d}s outside window`);
       }
 
       // Lightning integrity: no drop.answer during final round of lightning scenario
       if (scenario === "lightning" && isFinalRound) {
         rec.begin(`nodrop-${r}`, "Lightning final: no drop.answer");
         const drops: StampedEvent[] = [];
-        const off = subscribeDebugBus((e) => { if (e.type === "drop.answer") drops.push(e); });
+        const off = subscribeDebugBus((e) => {
+          if (e.type === "drop.answer") drops.push(e);
+        });
         // Wait for reveal
-        await waitForEvent((e) => e.type === "phase.change" && e.phase === "reveal", 45000, abortSignal);
+        await waitForEvent(
+          (e) => e.type === "phase.change" && e.phase === "reveal",
+          45000,
+          abortSignal,
+        );
         off();
-        drops.length === 0 ? rec.pass(`nodrop-${r}`) : rec.fail(`nodrop-${r}`, `${drops.length} drops`);
+        if (drops.length === 0) rec.pass(`nodrop-${r}`);
+        else rec.fail(`nodrop-${r}`, `${drops.length} drops`);
       } else {
         // Wait for reveal (bots auto-lock via dev.tsx effect)
         rec.begin(`reveal-${r}`, `Round ${rlabel}: reveal within 45s`);
         const rev = await waitForEvent(
           (e) => e.type === "phase.change" && (e.phase === "reveal" || e.phase === "leaderboard"),
-          45000, abortSignal);
-        if (!rev) { rec.fail(`reveal-${r}`, "reveal phase never fired"); break; }
+          45000,
+          abortSignal,
+        );
+        if (!rev) {
+          rec.fail(`reveal-${r}`, "reveal phase never fired");
+          break;
+        }
         rec.pass(`reveal-${r}`);
       }
 
@@ -368,23 +448,25 @@ export async function runScenario(opts: Options): Promise<RunnerReport> {
     // ── 6. Final assertions (from event stream) ───────────────────────
     if (scenario !== "lightning") {
       rec.begin("final-question", "Final question is 'hard' or 'impossible'");
-      const finalQ = await waitForEvent(
-        (e) => e.type === "final.question",
-        60000, abortSignal);
+      const finalQ = await waitForEvent((e) => e.type === "final.question", 60000, abortSignal);
       if (!finalQ) rec.fail("final-question", "no final.question event");
       else {
         const diff = (finalQ as { difficulty: string | null }).difficulty;
-        (diff === "hard" || diff === "impossible")
-          ? rec.pass("final-question", `difficulty=${diff}`)
-          : rec.fail("final-question", `difficulty=${diff ?? "null"}`);
+        if (diff === "hard" || diff === "impossible")
+          rec.pass("final-question", `difficulty=${diff}`);
+        else rec.fail("final-question", `difficulty=${diff ?? "null"}`);
       }
     }
 
     // ── 7. Climax / handoff terminator ────────────────────────────────
     rec.begin("climax", "Game reaches leaderboard/credits (climax handoff)");
     const term = await waitForEvent(
-      (e) => e.type === "phase.change" && (e.phase === "credits" || e.phase === "leaderboard" || e.phase === "final_wager"),
-      60000, abortSignal);
+      (e) =>
+        e.type === "phase.change" &&
+        (e.phase === "credits" || e.phase === "leaderboard" || e.phase === "final_wager"),
+      60000,
+      abortSignal,
+    );
     if (!term) rec.fail("climax", "no terminal phase within 60s");
     else rec.pass("climax", `terminated at phase=${(term as { phase: string }).phase}`);
 
@@ -396,7 +478,11 @@ export async function runScenario(opts: Options): Promise<RunnerReport> {
   } catch (err) {
     const endedAt = Date.now();
     const report: RunnerReport = {
-      scenario, passed: false, startedAt, endedAt, steps: rec.steps,
+      scenario,
+      passed: false,
+      startedAt,
+      endedAt,
+      steps: rec.steps,
     };
     // Mark the currently-running step as failed if not already
     const running = rec.steps.find((s) => s.status === "running");

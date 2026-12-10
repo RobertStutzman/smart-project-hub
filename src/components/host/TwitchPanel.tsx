@@ -19,7 +19,7 @@ type ChatClient = {
 
 export function TwitchPanel({ questionKey, answers, droppedIndexes }: Props) {
   const [channel, setChannel] = useState(() =>
-    typeof window === "undefined" ? "" : window.localStorage.getItem("btd-twitch") ?? "",
+    typeof window === "undefined" ? "" : (window.localStorage.getItem("btd-twitch") ?? ""),
   );
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);

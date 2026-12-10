@@ -35,13 +35,17 @@ function StreamerSettingsPage() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <div className="mx-auto max-w-2xl px-6 py-12">
-        <Link to="/" className="text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground">
+        <Link
+          to="/"
+          className="text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground"
+        >
           ← Back home
         </Link>
 
         <h1 className="mt-6 font-display text-4xl font-black">Streamer mode</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Off by default — it's distracting on the host TV. Turn it on here if you want Twitch chat to vote A/B/C/D during questions. Settings are stored on this device.
+          Off by default — it's distracting on the host TV. Turn it on here if you want Twitch chat
+          to vote A/B/C/D during questions. Settings are stored on this device.
         </p>
 
         <section className="mt-8 rounded-3xl border border-border bg-card/40 p-6 backdrop-blur">

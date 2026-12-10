@@ -82,10 +82,7 @@ export function PlayerWagerStage({
     const id = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(id);
   }, []);
-  const secondsLeft = Math.max(
-    0,
-    Math.ceil(WAGER_DURATION_S - (now - startMs) / 1000),
-  );
+  const secondsLeft = Math.max(0, Math.ceil(WAGER_DURATION_S - (now - startMs) / 1000));
   const timeProgress = Math.min(1, (now - startMs) / (WAGER_DURATION_S * 1000));
   const danger = secondsLeft <= 5 && !locked;
 
@@ -98,11 +95,9 @@ export function PlayerWagerStage({
   if (locked) {
     return (
       <div
-        className={`relative flex flex-1 flex-col overflow-hidden rounded-3xl border-2 ${riskTier(
-          max > 0 ? lockedWager / max : 0,
-        ).ring} bg-gradient-to-br ${
-          riskTier(max > 0 ? lockedWager / max : 0).bg
-        } p-5`}
+        className={`relative flex flex-1 flex-col overflow-hidden rounded-3xl border-2 ${
+          riskTier(max > 0 ? lockedWager / max : 0).ring
+        } bg-gradient-to-br ${riskTier(max > 0 ? lockedWager / max : 0).bg} p-5`}
       >
         <div className="grid flex-1 place-items-center">
           <motion.div
@@ -171,9 +166,7 @@ export function PlayerWagerStage({
           >
             {secondsLeft}s
           </span>
-          <span className="text-[10px] uppercase tracking-[0.3em] text-white/40">
-            to lock
-          </span>
+          <span className="text-[10px] uppercase tracking-[0.3em] text-white/40">to lock</span>
         </div>
         <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
           <div
@@ -206,7 +199,11 @@ export function PlayerWagerStage({
         </AnimatePresence>
 
         <motion.div
-          key={Math.floor(wagerDraft / Math.max(1, Math.ceil(max / 40))) /* re-mount on bucket change for a tiny bounce */}
+          key={
+            Math.floor(
+              wagerDraft / Math.max(1, Math.ceil(max / 40)),
+            ) /* re-mount on bucket change for a tiny bounce */
+          }
           initial={{ scale: 0.92 }}
           animate={{ scale: 1 }}
           transition={{ type: "spring", stiffness: 400, damping: 18 }}
@@ -273,17 +270,13 @@ export function PlayerWagerStage({
             <div className="text-[9px] font-bold uppercase tracking-[0.25em] text-emerald-300/80">
               If correct
             </div>
-            <div className="font-mono text-lg font-black text-emerald-300">
-              {newHigh}
-            </div>
+            <div className="font-mono text-lg font-black text-emerald-300">{newHigh}</div>
           </div>
           <div className="rounded-xl border border-rose-400/30 bg-rose-500/5 px-3 py-2">
             <div className="text-[9px] font-bold uppercase tracking-[0.25em] text-rose-300/80">
               If wrong
             </div>
-            <div className="font-mono text-lg font-black text-rose-300">
-              {Math.max(0, newLow)}
-            </div>
+            <div className="font-mono text-lg font-black text-rose-300">{Math.max(0, newLow)}</div>
           </div>
         </div>
       </div>

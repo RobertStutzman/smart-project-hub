@@ -73,4 +73,3 @@ export function useLobbyChatter(opts: { enabled?: boolean } = {}) {
     };
   }, [enabled]);
 }
-

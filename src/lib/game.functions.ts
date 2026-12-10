@@ -11,7 +11,6 @@ const STREAK_BONUS = 1.1;
 // 1000 unreachable (Kahoot/HQ use the same idea).
 const POINTS_GRACE_MS = 1500;
 
-
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
@@ -54,7 +53,6 @@ async function resolveExplanationTTS(ttsPath: string | null | undefined): Promis
   return data.signedUrl;
 }
 
-
 async function getRoomByHost(roomCode: string, hostSessionId: string) {
   const { data, error } = await supabaseAdmin
     .from("rooms")
@@ -84,19 +82,14 @@ async function getSecretCorrectIndex(roomId: string): Promise<number | null> {
 // from room.id) and deal the first 4 into those slots, so every game gets a
 // fresh order with no repeats. Q21 (final) is always skipped.
 import { wildcardDeckForRoom, type Wildcard } from "./wildcards";
-import {
-  pickAsymSlotForRoom,
-  pickAsymFormatForRoom,
-  type AsymFormat,
-} from "./asymmetry";
+import { pickAsymSlotForRoom, pickAsymFormatForRoom, type AsymFormat } from "./asymmetry";
 function wildcardForRound(round: number, roomId: string): Wildcard | null {
   if (round <= 0 || round >= 21) return null; // skip final
   if (round % 5 !== 0) return null;
-  const slot = (round / 5) - 1; // 5→0, 10→1, 15→2, 20→3
+  const slot = round / 5 - 1; // 5→0, 10→1, 15→2, 20→3
   const deck = wildcardDeckForRoom(roomId);
   return deck[slot] ?? null;
 }
-
 
 const LIGHTNING_DURATION_MS = 8000;
 const LIGHTNING_MULTIPLIER = 2;
@@ -209,7 +202,6 @@ export const nextQuestion = createServerFn({ method: "POST" })
       })
       .eq("room_id", room.id);
 
-
     // ROAST: top 4 players become "answers"; tally votes, no DB question
     if (wildcard === "roast") {
       const { data: topPlayers } = await supabaseAdmin
@@ -294,7 +286,8 @@ export const nextQuestion = createServerFn({ method: "POST" })
       if (!adultsAllowed) qQuery = qQuery.neq("category", "Adults Only");
       // Rating gate: PG → PG only. PG-13 → PG + PG-13. MA → all.
       const rating = (room as { content_rating?: string | null }).content_rating ?? "pg13";
-      const ratingAllow = rating === "pg" ? ["pg"] : rating === "ma" ? ["pg", "pg13", "ma"] : ["pg", "pg13"];
+      const ratingAllow =
+        rating === "pg" ? ["pg"] : rating === "ma" ? ["pg", "pg13", "ma"] : ["pg", "pg13"];
       qQuery = qQuery.in("content_rating", ratingAllow);
       if (difficulty) qQuery = qQuery.eq("difficulty", difficulty);
       if (usedIds.length > 0) qQuery = qQuery.not("id", "in", `(${usedIds.join(",")})`);
@@ -305,9 +298,6 @@ export const nextQuestion = createServerFn({ method: "POST" })
         .limit(12);
       return data ?? [];
     }
-
-
-
 
     // Prefer staying inside the host's enabled set; fall back to all categories
     // if that pool runs dry so the game keeps moving. When a mode is locked we
@@ -322,8 +312,6 @@ export const nextQuestion = createServerFn({ method: "POST" })
       if (candidates.length === 0) candidates = await fetchPool(null, true);
       if (candidates.length === 0) candidates = await fetchPool(null, false);
     }
-
-
 
     if (candidates.length === 0) {
       // Out of questions — end the game gracefully instead of getting stuck.
@@ -351,7 +339,6 @@ export const nextQuestion = createServerFn({ method: "POST" })
         last_used_at: new Date().toISOString(),
       })
       .eq("id", q.id);
-
 
     let saboteurSessionId: string | null = null;
     if (wildcard === "saboteur") {
@@ -428,7 +415,6 @@ export const nextQuestion = createServerFn({ method: "POST" })
 
     if (error) throw new Error(error.message);
 
-
     return { ok: true, questionId: q.id, wildcard };
   });
 
@@ -450,16 +436,11 @@ export const dropWrongAnswer = createServerFn({ method: "POST" })
       return { ok: false, dropped: null };
     }
     const dropped: number[] = room.dropped_indexes ?? [];
-    const candidates = [0, 1, 2, 3].filter(
-      (i) => i !== secretIdx && !dropped.includes(i),
-    );
+    const candidates = [0, 1, 2, 3].filter((i) => i !== secretIdx && !dropped.includes(i));
     if (candidates.length === 0) return { ok: false, dropped: null };
     const pick = candidates[Math.floor(Math.random() * candidates.length)];
     const next = [...dropped, pick];
-    await supabaseAdmin
-      .from("rooms")
-      .update({ dropped_indexes: next })
-      .eq("id", room.id);
+    await supabaseAdmin.from("rooms").update({ dropped_indexes: next }).eq("id", room.id);
     return { ok: true, dropped: pick };
   });
 
@@ -476,7 +457,6 @@ export const endQuestion = createServerFn({ method: "POST" })
     // Re-entry guard: only score while the room is still in the question phase.
     // Prevents double-scoring from host refresh / two tabs / timer+manual race.
     if (room.phase !== "question") return { ok: false, alreadyScored: true };
-
 
     const isRoast = room.wildcard === "roast";
     const isSaboteur = room.wildcard === "saboteur";
@@ -598,7 +578,10 @@ export const endQuestion = createServerFn({ method: "POST" })
         answered += 1;
         correctCount += 1;
         if (lockedMs) totalMs += lockedMs - startMs;
-        const elapsedMs = Math.max(0, (lockedMs ?? startMs + durationMs) - startMs - POINTS_GRACE_MS);
+        const elapsedMs = Math.max(
+          0,
+          (lockedMs ?? startMs + durationMs) - startMs - POINTS_GRACE_MS,
+        );
         const remaining = Math.max(0, durationMs - elapsedMs) / 1000;
         let base = Math.round((remaining / (durationMs / 1000)) * MAX_POINTS);
 
@@ -701,9 +684,7 @@ export const endQuestion = createServerFn({ method: "POST" })
     // they themselves answered correctly.
     if (isHeist) {
       // Pre-round leader = highest score before this round's updates applied.
-      const sortedByPrev = [...(players ?? [])].sort(
-        (a, b) => (b.score ?? 0) - (a.score ?? 0),
-      );
+      const sortedByPrev = [...(players ?? [])].sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
       const leader = sortedByPrev[0];
       if (leader) {
         const leaderUpdate = updates.find((x) => x.id === leader.id);
@@ -724,8 +705,7 @@ export const endQuestion = createServerFn({ method: "POST" })
     let qResponseMs = 0;
     const playerWrites = updates.map((u) => {
       const orig = (players ?? []).find((x) => x.id === u.id);
-      const fastestCount =
-        (orig?.fastest_count ?? 0) + (u.current_round_fastest ? 1 : 0);
+      const fastestCount = (orig?.fastest_count ?? 0) + (u.current_round_fastest ? 1 : 0);
       if (!isRoast && !isSaboteur && u.last_answer_correct !== null) {
         qAnswered += 1;
         if (u.last_answer_correct === true) qCorrect += 1;
@@ -890,10 +870,7 @@ export const startFinalRound = createServerFn({ method: "POST" })
       .order("score", { ascending: true });
     if (activePlayers && activePlayers.length > 3) {
       const bottomIds = activePlayers.slice(0, 3).map((p) => p.id);
-      await supabaseAdmin
-        .from("players")
-        .update({ comeback_bonus: true })
-        .in("id", bottomIds);
+      await supabaseAdmin.from("players").update({ comeback_bonus: true }).in("id", bottomIds);
     }
 
     // Pick a fresh question (prefer same category; fall back to any)
@@ -932,13 +909,11 @@ export const startFinalRound = createServerFn({ method: "POST" })
       const adultsAllowed = !!enabled && enabled.includes("Adults Only");
       if (!adultsAllowed) qQuery = qQuery.neq("category", "Adults Only");
       const rating = (room as { content_rating?: string | null }).content_rating ?? "pg13";
-      const ratingAllow = rating === "pg" ? ["pg"] : rating === "ma" ? ["pg", "pg13", "ma"] : ["pg", "pg13"];
+      const ratingAllow =
+        rating === "pg" ? ["pg"] : rating === "ma" ? ["pg", "pg13", "ma"] : ["pg", "pg13"];
       qQuery = qQuery.in("content_rating", ratingAllow);
-      if (attempt.difficulties)
-        qQuery = qQuery.in("difficulty", attempt.difficulties);
-      if (usedIds.length > 0)
-        qQuery = qQuery.not("id", "in", `(${usedIds.join(",")})`);
-
+      if (attempt.difficulties) qQuery = qQuery.in("difficulty", attempt.difficulties);
+      if (usedIds.length > 0) qQuery = qQuery.not("id", "in", `(${usedIds.join(",")})`);
 
       // Global rotation: least-used first, then oldest-used.
       const { data: candidates } = await qQuery
@@ -1010,7 +985,6 @@ export const startFinalRound = createServerFn({ method: "POST" })
       .eq("id", room.id);
     if (error) throw new Error(error.message);
 
-
     return { ok: true, questionId: q.id };
   });
 
@@ -1063,7 +1037,10 @@ export const startFinalQuestion = createServerFn({ method: "POST" })
         question_started_at: new Date().toISOString(),
         question_duration_ms: 30000,
       })
-      .eq("id", room.id).eq("phase", "final_wager").select("id").maybeSingle();
+      .eq("id", room.id)
+      .eq("phase", "final_wager")
+      .select("id")
+      .maybeSingle();
     if (error) throw new Error("Could not start the final question. Try again.");
     if (!started) return { ok: false, alreadyStarted: true };
     return { ok: true };
@@ -1098,7 +1075,10 @@ export const lockFinalAnswer = createServerFn({ method: "POST" })
         final_locked_at: new Date().toISOString(),
       })
       .eq("room_id", room.id)
-      .eq("session_id", playerSessionKey(data.sessionId)).eq("is_audience", false).select("id").maybeSingle();
+      .eq("session_id", playerSessionKey(data.sessionId))
+      .eq("is_audience", false)
+      .select("id")
+      .maybeSingle();
     if (error) throw new Error(error.message);
     if (!saved) throw new Error("Your player session is no longer in this game.");
     return { ok: true };
@@ -1125,7 +1105,9 @@ export const scoreFinalRound = createServerFn({ method: "POST" })
     if (!room.question_started_at) throw new Error("The final question has not started");
     const { data: players, error: playerError } = await supabaseAdmin
       .from("players")
-      .select("id, score, final_wager, final_answer, correct_count, wrong_count, answered_count, comeback_bonus")
+      .select(
+        "id, score, final_wager, final_answer, correct_count, wrong_count, answered_count, comeback_bonus",
+      )
       .eq("room_id", room.id)
       .eq("is_audience", false);
     if (playerError) throw new Error(playerError.message);
@@ -1153,8 +1135,11 @@ export const scoreFinalRound = createServerFn({ method: "POST" })
     });
 
     const { data: committed, error } = await supabaseAdmin.rpc("settle_endgame", {
-      p_room_id: room.id, p_phase: "final_question", p_started_at: room.question_started_at,
-      p_correct_index: correctIdx, p_remaining: [],
+      p_room_id: room.id,
+      p_phase: "final_question",
+      p_started_at: room.question_started_at,
+      p_correct_index: correctIdx,
+      p_remaining: [],
       p_players: finalRows.map(({ id, payload }) => ({ id, ...payload })),
     });
     if (error) throw new Error(error.message);
@@ -1241,7 +1226,8 @@ export const startSuddenDeath = createServerFn({ method: "POST" })
     for (const attempt of attempts) {
       let qQuery = supabaseAdmin.from("questions").select("*");
       const rating = (room as { content_rating?: string | null }).content_rating ?? "pg13";
-      const ratingAllow = rating === "pg" ? ["pg"] : rating === "ma" ? ["pg", "pg13", "ma"] : ["pg", "pg13"];
+      const ratingAllow =
+        rating === "pg" ? ["pg"] : rating === "ma" ? ["pg", "pg13", "ma"] : ["pg", "pg13"];
       qQuery = qQuery.in("content_rating", ratingAllow);
       qQuery = qQuery.neq("category", "Adults Only");
       if (attempt.difficulties) qQuery = qQuery.in("difficulty", attempt.difficulties);
@@ -1299,7 +1285,6 @@ export const startSuddenDeath = createServerFn({ method: "POST" })
       .eq("id", room.id);
     if (error) throw new Error(error.message);
 
-
     return { ok: true, cohortSize: cohort.length };
   });
 
@@ -1315,7 +1300,8 @@ export const resolveSuddenDeath = createServerFn({ method: "POST" })
     if (room.phase !== "sudden_death") return { ok: false, reason: "wrong-phase" as const };
     const cohort = (room.sudden_death_session_ids as string[] | null) ?? [];
     const correctIdx = await getSecretCorrectIndex(room.id);
-    if (correctIdx === null || correctIdx === undefined) return { ok: false, reason: "no-q" as const };
+    if (correctIdx === null || correctIdx === undefined)
+      return { ok: false, reason: "no-q" as const };
     if (!room.question_started_at) throw new Error("Sudden death has not started");
     const { data: players, error: playerError } = await supabaseAdmin
       .from("players")
@@ -1334,19 +1320,32 @@ export const resolveSuddenDeath = createServerFn({ method: "POST" })
       );
 
     const fastest = correct[0];
-    const ties = fastest ? correct.filter(
-      (player) => Date.parse(player.current_answer_locked_at!) -
-        Date.parse(fastest.current_answer_locked_at!) <= 150,
-    ) : [];
+    const ties = fastest
+      ? correct.filter(
+          (player) =>
+            Date.parse(player.current_answer_locked_at!) -
+              Date.parse(fastest.current_answer_locked_at!) <=
+            150,
+        )
+      : [];
     const winner = ties.length === 1 ? ties[0] : null;
     const stillIn = winner ? [] : ties.length ? ties.map((player) => player.session_id) : cohort;
     const { data: committed, error } = await supabaseAdmin.rpc("settle_endgame", {
-      p_room_id: room.id, p_phase: "sudden_death", p_started_at: room.question_started_at,
-      p_correct_index: correctIdx, p_remaining: stillIn,
-      p_players: winner ? [{
-        id: winner.id, score: (winner.score ?? 0) + 1,
-        current_round_score: 1, last_answer_correct: true,
-      }] : [],
+      p_room_id: room.id,
+      p_phase: "sudden_death",
+      p_started_at: room.question_started_at,
+      p_correct_index: correctIdx,
+      p_remaining: stillIn,
+      p_players: winner
+        ? [
+            {
+              id: winner.id,
+              score: (winner.score ?? 0) + 1,
+              current_round_score: 1,
+              last_answer_correct: true,
+            },
+          ]
+        : [],
     });
     if (error) throw new Error(error.message);
     if (!committed) return { ok: false, reason: "wrong-phase" as const };
@@ -1366,7 +1365,9 @@ export const lockAnswer = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { data: room } = await supabaseAdmin
       .from("rooms")
-      .select("id, phase, dropped_indexes, question_started_at, question_duration_ms, sudden_death_session_ids")
+      .select(
+        "id, phase, dropped_indexes, question_started_at, question_duration_ms, sudden_death_session_ids",
+      )
       .eq("room_code", data.roomCode)
       .maybeSingle();
     if (!room) throw new Error("Room not found");
@@ -1398,12 +1399,12 @@ export const lockAnswer = createServerFn({ method: "POST" })
       .from("players")
       .select("id, current_first_answer")
       .eq("room_id", room.id)
-      .eq("session_id", playerKey).eq("is_audience", false)
+      .eq("session_id", playerKey)
+      .eq("is_audience", false)
       .maybeSingle();
     if (readError) throw new Error("Could not confirm your player session");
     if (!existing) throw new Error("Your player session is no longer in this game");
-    const firstAnswer =
-      existing?.current_first_answer ?? data.answerIndex;
+    const firstAnswer = existing?.current_first_answer ?? data.answerIndex;
     const write = supabaseAdmin
       .from("players")
       .update({
@@ -1417,7 +1418,6 @@ export const lockAnswer = createServerFn({ method: "POST" })
     const { error } = await write;
     if (error) throw new Error(error.message);
     return { ok: true };
-
   });
 
 export const activate2x = createServerFn({ method: "POST" })
@@ -1442,10 +1442,7 @@ export const activate2x = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!p) throw new Error("Player not found");
     if (p.used_2x) throw new Error("2x already used this game");
-    await supabaseAdmin
-      .from("players")
-      .update({ pending_2x: true })
-      .eq("id", p.id);
+    await supabaseAdmin.from("players").update({ pending_2x: true }).eq("id", p.id);
     return { ok: true };
   });
 
@@ -1669,7 +1666,8 @@ export const startAsymRound = createServerFn({ method: "POST" })
       .eq("room_id", room.id)
       .eq("is_audience", false);
     const sessionIds = (live ?? []).map((p) => p.session_id);
-    const source = fmt === "two_truths" ? pickAsymSource(room.id, room.round_number ?? 0, sessionIds) : null;
+    const source =
+      fmt === "two_truths" ? pickAsymSource(room.id, room.round_number ?? 0, sessionIds) : null;
 
     const dur = ASYM_SUBMIT_MS[fmt] ?? 45000;
     const endsAt = new Date(Date.now() + dur).toISOString();
@@ -1711,9 +1709,13 @@ export const submitAsymEntry = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!room) throw new Error("Room not found");
     if (room.phase !== "asym_submit") throw new Error("Not accepting submissions");
-    const { data: member, error: memberError } = await supabaseAdmin.from("players")
-      .select("id").eq("room_id", room.id).eq("session_id", playerSessionKey(data.sessionId))
-      .eq("is_audience", false).maybeSingle();
+    const { data: member, error: memberError } = await supabaseAdmin
+      .from("players")
+      .select("id")
+      .eq("room_id", room.id)
+      .eq("session_id", playerSessionKey(data.sessionId))
+      .eq("is_audience", false)
+      .maybeSingle();
     if (memberError) throw new Error(memberError.message);
     if (!member) throw new Error("Player is no longer in this game.");
     const fmt = room.asym_format as string | null;
@@ -1732,10 +1734,7 @@ export const submitAsymEntry = createServerFn({ method: "POST" })
     }
     const subs = (room.asym_submissions as Record<string, AsymSubmissionPayload> | null) ?? {};
     subs[playerSessionKey(data.sessionId)] = payload as AsymSubmissionPayload;
-    await supabaseAdmin
-      .from("rooms")
-      .update({ asym_submissions: subs })
-      .eq("id", room.id);
+    await supabaseAdmin.from("rooms").update({ asym_submissions: subs }).eq("id", room.id);
     return { ok: true };
   });
 
@@ -1755,9 +1754,13 @@ export const submitAsymVote = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!room) throw new Error("Room not found");
     if (room.phase !== "asym_vote") throw new Error("Not in vote phase");
-    const { data: member, error: memberError } = await supabaseAdmin.from("players")
-      .select("id").eq("room_id", room.id).eq("session_id", playerSessionKey(data.sessionId))
-      .eq("is_audience", false).maybeSingle();
+    const { data: member, error: memberError } = await supabaseAdmin
+      .from("players")
+      .select("id")
+      .eq("room_id", room.id)
+      .eq("session_id", playerSessionKey(data.sessionId))
+      .eq("is_audience", false)
+      .maybeSingle();
     if (memberError) throw new Error(memberError.message);
     if (!member) throw new Error("Player is no longer in this game.");
     if (typeof data.vote === "string" && data.vote === playerSessionKey(data.sessionId)) {
@@ -1773,10 +1776,7 @@ export const submitAsymVote = createServerFn({ method: "POST" })
     }
     const votes = (room.asym_votes as Record<string, string | number> | null) ?? {};
     votes[playerSessionKey(data.sessionId)] = data.vote;
-    await supabaseAdmin
-      .from("rooms")
-      .update({ asym_votes: votes })
-      .eq("id", room.id);
+    await supabaseAdmin.from("rooms").update({ asym_votes: votes }).eq("id", room.id);
     return { ok: true };
   });
 
@@ -1872,14 +1872,12 @@ async function finalizeAsymReveal(
     .eq("is_audience", false);
   const sessionIds = (live ?? []).map((p) => p.session_id);
   const subs =
-    ((roomRow as { asym_submissions?: Record<string, AsymSubmissionPayload> | null }).asym_submissions) ??
-    {};
+    (roomRow as { asym_submissions?: Record<string, AsymSubmissionPayload> | null })
+      .asym_submissions ?? {};
   const votes =
-    ((roomRow as { asym_votes?: Record<string, string | number> | null }).asym_votes) ??
-    {};
+    (roomRow as { asym_votes?: Record<string, string | number> | null }).asym_votes ?? {};
   const source =
-    ((roomRow as { asym_source_session_id?: string | null }).asym_source_session_id) ??
-    null;
+    (roomRow as { asym_source_session_id?: string | null }).asym_source_session_id ?? null;
   const deltas = computeAsymDeltas(fmt, sessionIds, source, subs, votes);
 
   await Promise.all(

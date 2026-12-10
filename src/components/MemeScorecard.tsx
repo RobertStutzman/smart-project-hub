@@ -67,7 +67,8 @@ export function MemeScorecard({ stats }: { stats: Stats }) {
             "linear-gradient(140deg, oklch(0.25 0.18 295) 0%, oklch(0.35 0.22 350) 50%, oklch(0.3 0.2 25) 100%)",
         }}
       >
-        <div className="absolute inset-0 opacity-25 mix-blend-overlay"
+        <div
+          className="absolute inset-0 opacity-25 mix-blend-overlay"
           style={{
             backgroundImage:
               "radial-gradient(circle at 20% 10%, white 1px, transparent 1.5px), radial-gradient(circle at 70% 60%, white 1px, transparent 1.5px)",
@@ -77,7 +78,11 @@ export function MemeScorecard({ stats }: { stats: Stats }) {
         <div className="relative flex items-center gap-3">
           <div className="h-16 w-16 overflow-hidden rounded-2xl border-2 border-white/60 bg-white/10">
             {stats.avatar_url ? (
-              <img src={stats.avatar_url} alt={stats.nickname} className="h-full w-full object-cover" />
+              <img
+                src={stats.avatar_url}
+                alt={stats.nickname}
+                className="h-full w-full object-cover"
+              />
             ) : (
               <div className="grid h-full w-full place-items-center text-2xl font-black">
                 {stats.nickname.slice(0, 1).toUpperCase()}

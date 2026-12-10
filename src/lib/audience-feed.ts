@@ -13,17 +13,13 @@ const target = typeof window !== "undefined" ? new EventTarget() : null;
 const EVT = "audience-feed";
 let nextId = 1;
 
-export function emitAudienceFeed(
-  e: Omit<AudienceFeedEvent, "id">,
-): void {
+export function emitAudienceFeed(e: Omit<AudienceFeedEvent, "id">): void {
   if (!target) return;
   const detail: AudienceFeedEvent = { ...e, id: nextId++ };
   target.dispatchEvent(new CustomEvent(EVT, { detail }));
 }
 
-export function subscribeAudienceFeed(
-  cb: (e: AudienceFeedEvent) => void,
-): () => void {
+export function subscribeAudienceFeed(cb: (e: AudienceFeedEvent) => void): () => void {
   if (!target) return () => {};
   const handler = (ev: Event) => {
     cb((ev as CustomEvent<AudienceFeedEvent>).detail);

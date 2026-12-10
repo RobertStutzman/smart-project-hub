@@ -11,25 +11,25 @@ import { pickFresh } from "@/lib/no-repeat";
 export const HOST_NAME = "Donnie Drop";
 
 type Moment =
-  | "intro_hype"        // cold open, after title card
-  | "question_open"     // brand new question hits the screen
-  | "all_correct"       // entire room got it
-  | "all_wrong"         // entire room whiffed
-  | "split_correct"     // some right, some wrong
-  | "first_blood"       // first to lock and correct
-  | "streak_milestone"  // 3+/5+/7+ streak
-  | "elimination"       // wrong answer dropped
-  | "leader_changed"    // new #1 on leaderboard
-  | "final_hype"        // entering final round
-  | "credits_open"      // outro credits start
-  | "comeback"          // someone clawed back up the board
-  | "round_recap"       // generic round-end zing
-  | "wooden_spoon"      // lowest scorer of the round
-  | "goose_egg"         // player(s) who scored zero
-  | "idle_interject"    // dead-air filler between questions
-  | "round_transition"  // between-round stinger
-  | "last_to_lock"      // last live player to lock answer
-  | "random_jab";       // generic name-roast for a quiet player
+  | "intro_hype" // cold open, after title card
+  | "question_open" // brand new question hits the screen
+  | "all_correct" // entire room got it
+  | "all_wrong" // entire room whiffed
+  | "split_correct" // some right, some wrong
+  | "first_blood" // first to lock and correct
+  | "streak_milestone" // 3+/5+/7+ streak
+  | "elimination" // wrong answer dropped
+  | "leader_changed" // new #1 on leaderboard
+  | "final_hype" // entering final round
+  | "credits_open" // outro credits start
+  | "comeback" // someone clawed back up the board
+  | "round_recap" // generic round-end zing
+  | "wooden_spoon" // lowest scorer of the round
+  | "goose_egg" // player(s) who scored zero
+  | "idle_interject" // dead-air filler between questions
+  | "round_transition" // between-round stinger
+  | "last_to_lock" // last live player to lock answer
+  | "random_jab"; // generic name-roast for a quiet player
 
 const BASE_LINES: Record<Moment, string[]> = {
   intro_hype: [
@@ -832,8 +832,6 @@ export function pickLine(moment: Moment, seed: string | number = Date.now()): st
   return pickPersonaLine(moment, seed).text;
 }
 
-
-
 /** Quips for IntroStage when this room has already played a game. */
 export const WELCOME_BACK_LINES: string[] = [
   "Back for more, huh? Let's do it again.",
@@ -847,8 +845,6 @@ export const WELCOME_BACK_LINES: string[] = [
 export function pickWelcomeBack(): string {
   return pickFresh("host-persona:welcome-back", WELCOME_BACK_LINES);
 }
-
-
 
 /** Speak a persona line in The Elf's voice (ElevenLabs). */
 export function speakPersona(

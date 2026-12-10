@@ -2,8 +2,6 @@
 
 import { emitDebug } from "@/lib/debug-bus";
 
-
-
 export type Sfx =
   | "tap"
   | "whoosh"
@@ -43,8 +41,9 @@ function ac(): AudioContext | null {
   if (!ctx) {
     const Ctor =
       (window.AudioContext as typeof AudioContext | undefined) ??
-      ((window as unknown as { webkitAudioContext?: typeof AudioContext })
-        .webkitAudioContext as typeof AudioContext | undefined);
+      ((window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext as
+        | typeof AudioContext
+        | undefined);
     if (!Ctor) return null;
     ctx = new Ctor();
   }
@@ -79,8 +78,9 @@ export function resumeAudioContext(): boolean {
   if (!ctx) {
     const Ctor =
       (window.AudioContext as typeof AudioContext | undefined) ??
-      ((window as unknown as { webkitAudioContext?: typeof AudioContext })
-        .webkitAudioContext as typeof AudioContext | undefined);
+      ((window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext as
+        | typeof AudioContext
+        | undefined);
     if (!Ctor) return false;
     ctx = new Ctor();
   }
@@ -107,7 +107,6 @@ export function retryBlockedMusic(): void {
   pendingMusicMode = null;
   startMusic(mode, tempo);
 }
-
 
 // Transient gain multiplier applied to tone/sweep/noise. Set by play(sfx, scale)
 // so audience-triggered synth SFX can sit under music/announcer without
@@ -318,7 +317,11 @@ function playTickClip(kind: "tick" | "tickHeavy", baseVolume: number): boolean {
       tickPool[kind] = a;
     }
     a.volume = Math.max(0, Math.min(1, baseVolume * synthVolumeScale));
-    try { a.currentTime = 0; } catch { /* ignore */ }
+    try {
+      a.currentTime = 0;
+    } catch {
+      /* ignore */
+    }
     const p = a.play();
     if (p && typeof p.catch === "function") p.catch(() => {});
     return true;
@@ -377,20 +380,33 @@ export function stopBootMusic(fadeMs = 600) {
   bootMusicAudio = null;
   if (!a) return;
   if (fadeMs <= 0) {
-    try { a.pause(); a.currentTime = 0; } catch { /* noop */ }
+    try {
+      a.pause();
+      a.currentTime = 0;
+    } catch {
+      /* noop */
+    }
     return;
   }
   const startVol = a.volume;
   const steps = 14;
   let i = 0;
-  const id = window.setInterval(() => {
-    i++;
-    a.volume = Math.max(0, startVol * (1 - i / steps));
-    if (i >= steps) {
-      window.clearInterval(id);
-      try { a.pause(); a.currentTime = 0; } catch { /* noop */ }
-    }
-  }, Math.max(20, fadeMs / steps));
+  const id = window.setInterval(
+    () => {
+      i++;
+      a.volume = Math.max(0, startVol * (1 - i / steps));
+      if (i >= steps) {
+        window.clearInterval(id);
+        try {
+          a.pause();
+          a.currentTime = 0;
+        } catch {
+          /* noop */
+        }
+      }
+    },
+    Math.max(20, fadeMs / steps),
+  );
 }
 /** Play the voiced station ID over the boot music, auto-ducking the bed. */
 export function playBootStationId(volume = 0.95) {
@@ -418,7 +434,6 @@ export function playBootStationId(volume = 0.95) {
   }
 }
 
-
 let creditsAudio: HTMLAudioElement | null = null;
 let creditsBaseVol: number | null = null;
 export function playCreditsMusic(volume = 0.32) {
@@ -427,7 +442,11 @@ export function playCreditsMusic(volume = 0.32) {
   const base = Math.max(0, Math.min(1, volume));
   // If the same track is already playing, just adjust volume — avoids
   // a stop+restart "blip" when recap hands off to credits.
-  if (creditsAudio && !creditsAudio.paused && creditsAudio.src.endsWith(creditsOutro.url.split("/").pop() || "")) {
+  if (
+    creditsAudio &&
+    !creditsAudio.paused &&
+    creditsAudio.src.endsWith(creditsOutro.url.split("/").pop() || "")
+  ) {
     creditsBaseVol = base;
     creditsAudio.volume = duckActive ? base * 0.35 : base;
     stopOtherMusic("credits", 450);
@@ -450,22 +469,34 @@ export function stopCreditsMusic(fadeMs = 800) {
   creditsAudio = null;
   if (!a) return;
   if (fadeMs <= 0) {
-    try { a.pause(); a.currentTime = 0; } catch { /* noop */ }
+    try {
+      a.pause();
+      a.currentTime = 0;
+    } catch {
+      /* noop */
+    }
     return;
   }
   const startVol = a.volume;
   const steps = 16;
   let i = 0;
-  const id = window.setInterval(() => {
-    i++;
-    a.volume = Math.max(0, startVol * (1 - i / steps));
-    if (i >= steps) {
-      window.clearInterval(id);
-      try { a.pause(); a.currentTime = 0; } catch { /* noop */ }
-    }
-  }, Math.max(20, fadeMs / steps));
+  const id = window.setInterval(
+    () => {
+      i++;
+      a.volume = Math.max(0, startVol * (1 - i / steps));
+      if (i >= steps) {
+        window.clearInterval(id);
+        try {
+          a.pause();
+          a.currentTime = 0;
+        } catch {
+          /* noop */
+        }
+      }
+    },
+    Math.max(20, fadeMs / steps),
+  );
 }
-
 
 let wagerBedAudio: HTMLAudioElement | null = null;
 let wagerBaseVol: number | null = null;
@@ -492,14 +523,22 @@ export function stopWagerBed(fadeMs = 600) {
   const startVol = a.volume;
   const steps = 12;
   let i = 0;
-  const id = window.setInterval(() => {
-    i++;
-    a.volume = Math.max(0, startVol * (1 - i / steps));
-    if (i >= steps) {
-      window.clearInterval(id);
-      try { a.pause(); a.currentTime = 0; } catch { /* noop */ }
-    }
-  }, Math.max(20, fadeMs / steps));
+  const id = window.setInterval(
+    () => {
+      i++;
+      a.volume = Math.max(0, startVol * (1 - i / steps));
+      if (i >= steps) {
+        window.clearInterval(id);
+        try {
+          a.pause();
+          a.currentTime = 0;
+        } catch {
+          /* noop */
+        }
+      }
+    },
+    Math.max(20, fadeMs / steps),
+  );
 }
 
 const eventClips: Partial<Record<GameEvent, CustomClip>> = { ...DEFAULT_EVENT_CLIPS };
@@ -548,20 +587,33 @@ export function stopQuestionBed(fadeMs = 250) {
   questionBedAudio = null;
   if (!a) return;
   if (fadeMs <= 0) {
-    try { a.pause(); a.currentTime = 0; } catch { /* noop */ }
+    try {
+      a.pause();
+      a.currentTime = 0;
+    } catch {
+      /* noop */
+    }
     return;
   }
   const startVol = a.volume;
   const steps = 10;
   let i = 0;
-  const id = window.setInterval(() => {
-    i++;
-    a.volume = Math.max(0, startVol * (1 - i / steps));
-    if (i >= steps) {
-      window.clearInterval(id);
-      try { a.pause(); a.currentTime = 0; } catch { /* noop */ }
-    }
-  }, Math.max(15, fadeMs / steps));
+  const id = window.setInterval(
+    () => {
+      i++;
+      a.volume = Math.max(0, startVol * (1 - i / steps));
+      if (i >= steps) {
+        window.clearInterval(id);
+        try {
+          a.pause();
+          a.currentTime = 0;
+        } catch {
+          /* noop */
+        }
+      }
+    },
+    Math.max(15, fadeMs / steps),
+  );
 }
 
 /**
@@ -580,31 +632,36 @@ export function fadeOutQuestionBed(fadeMs = 3000) {
   if (startVol <= 0.001) return;
   const steps = 30;
   let i = 0;
-  questionBedFadeTimer = window.setInterval(() => {
-    i++;
-    if (!questionBedAudio || questionBedAudio !== a) {
-      if (questionBedFadeTimer !== null) {
-        window.clearInterval(questionBedFadeTimer);
-        questionBedFadeTimer = null;
+  questionBedFadeTimer = window.setInterval(
+    () => {
+      i++;
+      if (!questionBedAudio || questionBedAudio !== a) {
+        if (questionBedFadeTimer !== null) {
+          window.clearInterval(questionBedFadeTimer);
+          questionBedFadeTimer = null;
+        }
+        return;
       }
-      return;
-    }
-    a.volume = Math.max(0, startVol * (1 - i / steps));
-    if (i >= steps) {
-      if (questionBedFadeTimer !== null) {
-        window.clearInterval(questionBedFadeTimer);
-        questionBedFadeTimer = null;
+      a.volume = Math.max(0, startVol * (1 - i / steps));
+      if (i >= steps) {
+        if (questionBedFadeTimer !== null) {
+          window.clearInterval(questionBedFadeTimer);
+          questionBedFadeTimer = null;
+        }
+        try {
+          a.pause();
+          a.currentTime = 0;
+        } catch {
+          /* noop */
+        }
+        questionBedAudio = null;
       }
-      try { a.pause(); a.currentTime = 0; } catch { /* noop */ }
-      questionBedAudio = null;
-    }
-  }, Math.max(20, fadeMs / steps));
+    },
+    Math.max(20, fadeMs / steps),
+  );
 }
 
-
-export function loadCustomEvents(
-  events: Partial<Record<GameEvent, CustomClip>>,
-) {
+export function loadCustomEvents(events: Partial<Record<GameEvent, CustomClip>>) {
   for (const k of Object.keys(eventClips) as GameEvent[]) delete eventClips[k];
   // Re-apply defaults first so admin overrides win but missing slots fall back.
   Object.assign(eventClips, DEFAULT_EVENT_CLIPS, events);
@@ -621,7 +678,12 @@ function stopLoopAudio(immediate = false) {
     const a = loopAudio;
     loopAudio = null;
     if (immediate || a.volume <= 0.001) {
-      try { a.pause(); a.currentTime = 0; } catch { /* ignore */ }
+      try {
+        a.pause();
+        a.currentTime = 0;
+      } catch {
+        /* ignore */
+      }
     } else {
       const startVol = a.volume;
       const steps = 8;
@@ -635,7 +697,12 @@ function stopLoopAudio(immediate = false) {
             window.clearInterval(loopFadeTimer);
             loopFadeTimer = null;
           }
-          try { a.pause(); a.currentTime = 0; } catch { /* ignore */ }
+          try {
+            a.pause();
+            a.currentTime = 0;
+          } catch {
+            /* ignore */
+          }
         }
       }, stepMs);
     }
@@ -771,7 +838,12 @@ export function silenceAllAudio() {
   stopWagerBed(0);
   // Pooled one-shot stings (audience soundboard) — pause any still playing.
   for (const a of stingPool.values()) {
-    try { a.pause(); a.currentTime = 0; } catch { /* ignore */ }
+    try {
+      a.pause();
+      a.currentTime = 0;
+    } catch {
+      /* ignore */
+    }
   }
   // Funny-sound pool lives in a separate module; silence via dynamic import.
   if (typeof window !== "undefined") {
@@ -864,9 +936,8 @@ export function loadPremiumDropBank(urls: { url: string; volume?: number }[]) {
   PREMIUM_DROP_BANK = urls
     .filter((u) => canUseAudioUrl(u.url))
     .map((u) => ({ url: u.url, weight: 4, volume: u.volume ?? 0.9 }));
-  DROP_BANK = PREMIUM_DROP_BANK.length > 0
-    ? [...PREMIUM_DROP_BANK, ...BUILTIN_DROP_BANK]
-    : BUILTIN_DROP_BANK;
+  DROP_BANK =
+    PREMIUM_DROP_BANK.length > 0 ? [...PREMIUM_DROP_BANK, ...BUILTIN_DROP_BANK] : BUILTIN_DROP_BANK;
 }
 let lastDropUrl: string | null = null;
 
@@ -975,7 +1046,10 @@ export function playWalkOnStinger(indexOrVariant: number | WalkOnVariant = 0) {
   const v: WalkOnVariant =
     typeof indexOrVariant === "string"
       ? indexOrVariant
-      : WALK_ON_VARIANTS[((indexOrVariant % WALK_ON_VARIANTS.length) + WALK_ON_VARIANTS.length) % WALK_ON_VARIANTS.length];
+      : WALK_ON_VARIANTS[
+          ((indexOrVariant % WALK_ON_VARIANTS.length) + WALK_ON_VARIANTS.length) %
+            WALK_ON_VARIANTS.length
+        ];
   const s = 0.7;
   switch (v) {
     case "riser":
@@ -998,7 +1072,6 @@ export function playWalkOnStinger(indexOrVariant: number | WalkOnVariant = 0) {
       break;
   }
 }
-
 
 // ─── End-game music pileup guard ─────────────────────────────────
 // At stage boundaries (final wager → reveal → credits) we'd sometimes get
@@ -1029,6 +1102,3 @@ if (typeof window !== "undefined") {
     if (document.visibilityState === "hidden") hardStop();
   });
 }
-
-
-

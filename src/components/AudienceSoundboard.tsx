@@ -56,7 +56,6 @@ export function AudienceSoundboard({ roomCode, nickname, sessionId }: Props) {
     });
   }
 
-
   const activeTab = AUDIENCE_TABS.find((t) => t.id === tabId) ?? AUDIENCE_TABS[0];
 
   return (
@@ -80,9 +79,7 @@ export function AudienceSoundboard({ roomCode, nickname, sessionId }: Props) {
         }
       `}</style>
 
-      <div className="mb-3 text-xs uppercase tracking-[0.2em] text-muted-foreground">
-        Reactions
-      </div>
+      <div className="mb-3 text-xs uppercase tracking-[0.2em] text-muted-foreground">Reactions</div>
       <div className="mb-4 grid grid-cols-6 gap-1.5">
         {REACTIONS.map((e) => (
           <button

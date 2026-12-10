@@ -20,9 +20,9 @@ type Props = {
  * Total runtime ≈ 9.5s. Parent should flip to final_wager when `onDone` fires.
  */
 export function FinalIntroStage({ top3, onDone }: Props) {
-  const [stage, setStage] = useState<
-    "eyebrow" | "third" | "second" | "first" | "title" | "out"
-  >("eyebrow");
+  const [stage, setStage] = useState<"eyebrow" | "third" | "second" | "first" | "title" | "out">(
+    "eyebrow",
+  );
   const onDoneRef = useRef(onDone);
   useEffect(() => {
     onDoneRef.current = onDone;
@@ -34,8 +34,7 @@ export function FinalIntroStage({ top3, onDone }: Props) {
 
   useEffect(() => {
     const timers: number[] = [];
-    const at = (ms: number, fn: () => void) =>
-      timers.push(window.setTimeout(fn, ms));
+    const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
 
     play("whoosh");
     speakPersona("And now…", { preset: "hype", interrupt: true });

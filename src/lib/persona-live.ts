@@ -385,7 +385,11 @@ export async function speakAboutPlayer(
       }
       if (res && "audioBase64" in res && res.audioBase64) {
         // Rare fallback path — play as data URI through the queue
-        await playVoiceUrl(`data:audio/mpeg;base64,${res.audioBase64}`, { volume: 1.0, priority, deadline });
+        await playVoiceUrl(`data:audio/mpeg;base64,${res.audioBase64}`, {
+          volume: 1.0,
+          priority,
+          deadline,
+        });
         return;
       }
       // No audio came back — degrade gracefully

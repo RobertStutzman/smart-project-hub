@@ -180,17 +180,31 @@ export const Leaderboard = memo(function Leaderboard({ players }: { players: Pla
 
                 {/* Name + bar */}
                 <div className="min-w-0 flex-1">
-                  <div className={`flex items-center gap-2 truncate font-display text-lg font-bold uppercase tracking-wide ${tone.name}`}>
+                  <div
+                    className={`flex items-center gap-2 truncate font-display text-lg font-bold uppercase tracking-wide ${tone.name}`}
+                  >
                     <span className="truncate">{p.nickname}</span>
-                    {p.current_round_fastest && <span title="Fastest" className="text-sm">⚡</span>}
-                    {(p.streak_count ?? 0) >= 3 && <span title="On fire" className="text-sm">🔥</span>}
+                    {p.current_round_fastest && (
+                      <span title="Fastest" className="text-sm">
+                        ⚡
+                      </span>
+                    )}
+                    {(p.streak_count ?? 0) >= 3 && (
+                      <span title="On fire" className="text-sm">
+                        🔥
+                      </span>
+                    )}
                   </div>
                   <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-white/[0.06] shadow-inner">
                     <motion.div
                       key={`${p.id}-${p.score}`}
                       initial={{ width: 0 }}
                       animate={{ width: `${pct}%` }}
-                      transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1], delay: 0.15 + Math.min(i, 8) * 0.05 }}
+                      transition={{
+                        duration: 0.7,
+                        ease: [0.22, 1, 0.36, 1],
+                        delay: 0.15 + Math.min(i, 8) * 0.05,
+                      }}
                       className={`h-full rounded-full ${tone.bar} shadow-[0_0_18px_rgba(255,255,255,0.12)_inset]`}
                     />
                   </div>

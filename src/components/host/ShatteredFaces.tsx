@@ -45,11 +45,12 @@ export function ShatteredFaces({ victims, triggerKey }: Props) {
               className="relative"
             >
               {/* Soft rose halo behind the card */}
-              <div className="absolute -inset-6 rounded-[2rem] bg-rose-500/20 blur-2xl" aria-hidden />
-
               <div
-                className="relative h-44 w-44 overflow-hidden rounded-3xl border border-rose-400/60 bg-gradient-to-br from-rose-950/60 to-rose-900/30 shadow-[0_20px_60px_-15px_oklch(0.55_0.22_25/0.7),0_0_0_1px_oklch(0.5_0.2_25/0.3)_inset] backdrop-blur"
-              >
+                className="absolute -inset-6 rounded-[2rem] bg-rose-500/20 blur-2xl"
+                aria-hidden
+              />
+
+              <div className="relative h-44 w-44 overflow-hidden rounded-3xl border border-rose-400/60 bg-gradient-to-br from-rose-950/60 to-rose-900/30 shadow-[0_20px_60px_-15px_oklch(0.55_0.22_25/0.7),0_0_0_1px_oklch(0.5_0.2_25/0.3)_inset] backdrop-blur">
                 {v.avatar_url ? (
                   <img
                     src={v.avatar_url}
@@ -96,4 +97,3 @@ export function ShatteredFaces({ victims, triggerKey }: Props) {
     </div>
   );
 }
-

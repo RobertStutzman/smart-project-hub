@@ -1,10 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  runScenario,
-  type RunnerReport,
-  type Scenario,
-  type Step,
-} from "@/lib/round-runner";
+import { runScenario, type RunnerReport, type Scenario, type Step } from "@/lib/round-runner";
 import { enableDebugBus } from "@/lib/debug-bus";
 import { startRecorder, type RecorderData } from "@/lib/run-recorder";
 import { type QAPanelRef } from "@/components/dev/QAPanel";
@@ -36,7 +31,11 @@ const SCENARIOS: { id: Scenario; label: string }[] = [
 ];
 
 type BatchCell = { runs: number; passes: number; fails: number; failedSteps: string[] };
-type BatchState = { iterations: number; current?: { scenario: Scenario; iter: number }; results: Record<string, BatchCell> };
+type BatchState = {
+  iterations: number;
+  current?: { scenario: Scenario; iter: number };
+  results: Record<string, BatchCell>;
+};
 
 type RunArtifact = {
   scenario: Scenario;
@@ -54,15 +53,27 @@ function loadHistory(): RunArtifact[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw) as RunArtifact[];
     return Array.isArray(parsed) ? parsed : [];
-  } catch { return []; }
+  } catch {
+    return [];
+  }
 }
 function saveHistory(items: RunArtifact[]) {
   try {
     window.localStorage.setItem(HISTORY_KEY, JSON.stringify(items.slice(0, HISTORY_MAX)));
-  } catch { /* quota — ignore */ }
+  } catch {
+    /* quota — ignore */
+  }
 }
 
-export function RunnerPanel({ roomCode, hostIframe, spawnBots, botCount, qaRef, getBots, getRoomState }: Props) {
+export function RunnerPanel({
+  roomCode,
+  hostIframe,
+  spawnBots,
+  botCount,
+  qaRef,
+  getBots,
+  getRoomState,
+}: Props) {
   const [scenario, setScenario] = useState<Scenario>("full3Round");
   const [steps, setSteps] = useState<Step[]>([]);
   const [running, setRunning] = useState(false);
@@ -118,66 +129,76 @@ export function RunnerPanel({ roomCode, hostIframe, spawnBots, botCount, qaRef, 
         return next;
       });
       if (post && window.opener) {
-        try { window.opener.postMessage({ type: "qa-report", artifact }, "*"); } catch {}
+        try {
+          window.opener.postMessage({ type: "qa-report", artifact }, "*");
+        } catch {
+          /* Keep the QA run usable when optional browser APIs fail. */
+        }
       }
       return rep!;
     },
     [botCount, spawnBots, sendToHost, getBots, getRoomState, qaRef],
   );
 
-
-  const onRun = useCallback(async (post = false) => {
-    if (running) return;
-    enableDebugBus();
-    setBatch(null);
-    setRunning(true);
-    const ac = new AbortController();
-    abortRef.current = ac;
-    try {
-      const rep = await runOne(scenario, ac.signal, post);
-      setReport(rep);
-    } finally {
-      setRunning(false);
-      abortRef.current = null;
-    }
-  }, [running, scenario, runOne]);
-
-  const onBatch = useCallback(async (post = false) => {
-    if (running) return;
-    enableDebugBus();
-    const n = Math.max(1, Math.min(20, iterations));
-    const empty: Record<string, BatchCell> = {};
-    for (const s of SCENARIOS) empty[s.id] = { runs: 0, passes: 0, fails: 0, failedSteps: [] };
-    setBatch({ iterations: n, results: empty });
-    setRunning(true);
-    const ac = new AbortController();
-    abortRef.current = ac;
-    try {
-      for (let i = 1; i <= n; i++) {
-        for (const s of SCENARIOS) {
-          if (ac.signal.aborted) break;
-          setBatch((prev) => prev && { ...prev, current: { scenario: s.id, iter: i } });
-          const rep = await runOne(s.id, ac.signal, post);
-          setBatch((prev) => {
-            if (!prev) return prev;
-            const cell = { ...prev.results[s.id] };
-            cell.runs += 1;
-            if (rep.passed) cell.passes += 1;
-            else {
-              cell.fails += 1;
-              for (const st of rep.steps) if (st.status === "fail") cell.failedSteps.push(st.label);
-            }
-            return { ...prev, results: { ...prev.results, [s.id]: cell } };
-          });
-        }
-        if (ac.signal.aborted) break;
+  const onRun = useCallback(
+    async (post = false) => {
+      if (running) return;
+      enableDebugBus();
+      setBatch(null);
+      setRunning(true);
+      const ac = new AbortController();
+      abortRef.current = ac;
+      try {
+        const rep = await runOne(scenario, ac.signal, post);
+        setReport(rep);
+      } finally {
+        setRunning(false);
+        abortRef.current = null;
       }
-    } finally {
-      setBatch((prev) => prev && { ...prev, current: undefined });
-      setRunning(false);
-      abortRef.current = null;
-    }
-  }, [running, iterations, runOne]);
+    },
+    [running, scenario, runOne],
+  );
+
+  const onBatch = useCallback(
+    async (post = false) => {
+      if (running) return;
+      enableDebugBus();
+      const n = Math.max(1, Math.min(20, iterations));
+      const empty: Record<string, BatchCell> = {};
+      for (const s of SCENARIOS) empty[s.id] = { runs: 0, passes: 0, fails: 0, failedSteps: [] };
+      setBatch({ iterations: n, results: empty });
+      setRunning(true);
+      const ac = new AbortController();
+      abortRef.current = ac;
+      try {
+        for (let i = 1; i <= n; i++) {
+          for (const s of SCENARIOS) {
+            if (ac.signal.aborted) break;
+            setBatch((prev) => prev && { ...prev, current: { scenario: s.id, iter: i } });
+            const rep = await runOne(s.id, ac.signal, post);
+            setBatch((prev) => {
+              if (!prev) return prev;
+              const cell = { ...prev.results[s.id] };
+              cell.runs += 1;
+              if (rep.passed) cell.passes += 1;
+              else {
+                cell.fails += 1;
+                for (const st of rep.steps)
+                  if (st.status === "fail") cell.failedSteps.push(st.label);
+              }
+              return { ...prev, results: { ...prev.results, [s.id]: cell } };
+            });
+          }
+          if (ac.signal.aborted) break;
+        }
+      } finally {
+        setBatch((prev) => prev && { ...prev, current: undefined });
+        setRunning(false);
+        abortRef.current = null;
+      }
+    },
+    [running, iterations, runOne],
+  );
 
   const onStop = useCallback(() => {
     abortRef.current?.abort();
@@ -187,10 +208,16 @@ export function RunnerPanel({ roomCode, hostIframe, spawnBots, botCount, qaRef, 
     // Force-focus the host iframe and simulate a click there so any
     // pending autoplay-blocked ambience retries fire.
     const win = hostIframe?.contentWindow;
-    try { hostIframe?.focus(); } catch {}
+    try {
+      hostIframe?.focus();
+    } catch {
+      /* Keep the QA run usable when optional browser APIs fail. */
+    }
     try {
       win?.postMessage({ type: "parent:prime-audio" }, "*");
-    } catch {}
+    } catch {
+      /* Keep the QA run usable when optional browser APIs fail. */
+    }
     // Fallback: synthesize a pointerdown on the iframe body (same origin).
     try {
       const doc = win?.document;
@@ -198,7 +225,9 @@ export function RunnerPanel({ roomCode, hostIframe, spawnBots, botCount, qaRef, 
         const evt = new PointerEvent("pointerdown", { bubbles: true });
         doc.body.dispatchEvent(evt);
       }
-    } catch {}
+    } catch {
+      /* Keep the QA run usable when optional browser APIs fail. */
+    }
   }, [hostIframe]);
 
   const downloadJson = useCallback(() => {
@@ -218,9 +247,15 @@ export function RunnerPanel({ roomCode, hostIframe, spawnBots, botCount, qaRef, 
       const lines: string[] = [`# QA batch — ${batch.iterations} iterations`];
       for (const s of SCENARIOS) {
         const c = batch.results[s.id];
-        lines.push(`- ${s.label}: ${c.passes}/${c.runs} passed${c.fails ? ` · fails: ${[...new Set(c.failedSteps)].join(", ")}` : ""}`);
+        lines.push(
+          `- ${s.label}: ${c.passes}/${c.runs} passed${c.fails ? ` · fails: ${[...new Set(c.failedSteps)].join(", ")}` : ""}`,
+        );
       }
-      try { await navigator.clipboard.writeText(lines.join("\n")); } catch {}
+      try {
+        await navigator.clipboard.writeText(lines.join("\n"));
+      } catch {
+        /* Keep the QA run usable when optional browser APIs fail. */
+      }
       return;
     }
     const art = lastArtifactRef.current;
@@ -231,14 +266,17 @@ export function RunnerPanel({ roomCode, hostIframe, spawnBots, botCount, qaRef, 
       "",
       "## Steps",
       ...r.steps.map(
-        (s) => `[${s.status.padEnd(7)}] ${s.label}${s.detail ? "  — " + s.detail : ""}${s.elapsedMs != null ? `  (${s.elapsedMs}ms)` : ""}`,
+        (s) =>
+          `[${s.status.padEnd(7)}] ${s.label}${s.detail ? "  — " + s.detail : ""}${s.elapsedMs != null ? `  (${s.elapsedMs}ms)` : ""}`,
       ),
     ];
     if (art) {
       if (art.data.fetchErrors.length) {
         lines.push("", "## Network errors");
         for (const f of art.data.fetchErrors) {
-          lines.push(`- ${f.method} ${f.url} → ${f.status} (${f.durationMs}ms)${f.body ? " · " + f.body.slice(0, 120) : ""}`);
+          lines.push(
+            `- ${f.method} ${f.url} → ${f.status} (${f.durationMs}ms)${f.body ? " · " + f.body.slice(0, 120) : ""}`,
+          );
         }
       }
       if (art.data.consoleEntries.length) {
@@ -247,9 +285,16 @@ export function RunnerPanel({ roomCode, hostIframe, spawnBots, botCount, qaRef, 
           lines.push(`- [${c.level}] ${c.text}`);
         }
       }
-      lines.push("", `_(events: ${art.data.events.length}, autoplayBlocked: ${art.data.autoplayBlocked})_`);
+      lines.push(
+        "",
+        `_(events: ${art.data.events.length}, autoplayBlocked: ${art.data.autoplayBlocked})_`,
+      );
     }
-    try { await navigator.clipboard.writeText(lines.join("\n")); } catch {}
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+    } catch {
+      /* Keep the QA run usable when optional browser APIs fail. */
+    }
   }, [batch, report, scenario, steps]);
 
   // Deep-link auto-run: /dev?run=full3Round[&batch=3][&post=1]
@@ -274,7 +319,6 @@ export function RunnerPanel({ roomCode, hostIframe, spawnBots, botCount, qaRef, 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomCode]);
-
 
   const canRun = !!roomCode && !running;
 
@@ -301,7 +345,9 @@ export function RunnerPanel({ roomCode, hostIframe, spawnBots, botCount, qaRef, 
             className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 outline-none focus:border-zinc-500 disabled:opacity-40"
           >
             {SCENARIOS.map((s) => (
-              <option key={s.id} value={s.id}>{s.label}</option>
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
             ))}
           </select>
         </label>
@@ -363,7 +409,9 @@ export function RunnerPanel({ roomCode, hostIframe, spawnBots, botCount, qaRef, 
               max={20}
               value={iterations}
               disabled={running}
-              onChange={(e) => setIterations(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
+              onChange={(e) =>
+                setIterations(Math.max(1, Math.min(20, Number(e.target.value) || 1)))
+              }
               className="w-14 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 outline-none focus:border-zinc-500 disabled:opacity-40"
             />
           </label>
@@ -379,9 +427,7 @@ export function RunnerPanel({ roomCode, hostIframe, spawnBots, botCount, qaRef, 
         {report && (
           <div
             className={`mt-1 rounded px-2 py-1 text-center text-[11px] font-semibold ${
-              report.passed
-                ? "bg-emerald-500/15 text-emerald-300"
-                : "bg-red-500/15 text-red-300"
+              report.passed ? "bg-emerald-500/15 text-emerald-300" : "bg-red-500/15 text-red-300"
             }`}
           >
             {report.passed ? "PASSED" : "FAILED"} — {summary.pass}/{summary.total} steps
@@ -395,7 +441,10 @@ export function RunnerPanel({ roomCode, hostIframe, spawnBots, botCount, qaRef, 
           <div className="border-b border-zinc-800 px-3 py-2 text-[10px] uppercase tracking-wider text-zinc-400">
             Run history (last {HISTORY_MAX})
             <button
-              onClick={() => { setHistory([]); saveHistory([]); }}
+              onClick={() => {
+                setHistory([]);
+                saveHistory([]);
+              }}
               className="float-right text-red-300 hover:underline"
             >
               clear
@@ -409,7 +458,9 @@ export function RunnerPanel({ roomCode, hostIframe, spawnBots, botCount, qaRef, 
                 const fails = h.report.steps.filter((s) => s.status === "fail").length;
                 return (
                   <li key={i} className="flex items-center gap-2 px-3 py-2 text-[11px]">
-                    <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${h.report.passed ? "bg-emerald-500" : "bg-red-500"}`} />
+                    <span
+                      className={`inline-block h-2 w-2 shrink-0 rounded-full ${h.report.passed ? "bg-emerald-500" : "bg-red-500"}`}
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium text-zinc-100">{h.scenario}</div>
                       <div className="truncate text-[10px] text-zinc-500">
@@ -418,7 +469,9 @@ export function RunnerPanel({ roomCode, hostIframe, spawnBots, botCount, qaRef, 
                         {h.data.autoplayBlocked ? " · autoplay blocked" : ""}
                       </div>
                     </div>
-                    {fails > 0 && <span className="font-mono text-[10px] text-red-300">{fails} fail</span>}
+                    {fails > 0 && (
+                      <span className="font-mono text-[10px] text-red-300">{fails} fail</span>
+                    )}
                     <button
                       onClick={() => {
                         lastArtifactRef.current = h;
@@ -460,13 +513,22 @@ export function RunnerPanel({ roomCode, hostIframe, spawnBots, botCount, qaRef, 
               {SCENARIOS.map((s) => {
                 const c = batch.results[s.id];
                 const rate = c.runs > 0 ? Math.round((c.passes / c.runs) * 100) : 0;
-                const cls = c.runs === 0 ? "text-zinc-500" : rate === 100 ? "text-emerald-300" : rate >= 50 ? "text-amber-300" : "text-red-300";
+                const cls =
+                  c.runs === 0
+                    ? "text-zinc-500"
+                    : rate === 100
+                      ? "text-emerald-300"
+                      : rate >= 50
+                        ? "text-amber-300"
+                        : "text-red-300";
                 return (
                   <tr key={s.id} className="border-t border-zinc-900">
                     <td className="px-3 py-1 truncate">{s.label}</td>
                     <td className="px-2 py-1 text-right font-mono text-emerald-300">{c.passes}</td>
                     <td className="px-2 py-1 text-right font-mono text-red-300">{c.fails}</td>
-                    <td className={`px-3 py-1 text-right font-mono ${cls}`}>{c.runs > 0 ? `${rate}%` : "—"}</td>
+                    <td className={`px-3 py-1 text-right font-mono ${cls}`}>
+                      {c.runs > 0 ? `${rate}%` : "—"}
+                    </td>
                   </tr>
                 );
               })}
@@ -504,7 +566,9 @@ export function RunnerPanel({ roomCode, hostIframe, spawnBots, botCount, qaRef, 
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium text-zinc-100">{s.label}</div>
                     {s.detail && (
-                      <div className={`truncate text-[10px] ${s.status === "fail" ? "text-red-300" : "text-zinc-500"}`}>
+                      <div
+                        className={`truncate text-[10px] ${s.status === "fail" ? "text-red-300" : "text-zinc-500"}`}
+                      >
                         {s.detail}
                       </div>
                     )}

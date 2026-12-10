@@ -1,20 +1,19 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createFileRoute } from "@tanstack/react-router";
 
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-async function listAllFolders(supabase: any): Promise<string[]> {
+async function listAllFolders(supabase: SupabaseClient): Promise<string[]> {
   const { data, error } = await supabase.storage.from("avatars").list("", {
     limit: 1000,
     sortBy: { column: "name", order: "asc" },
   });
   if (error) throw error;
   // Folders have no `id` (or null id) in the list response
-  return (data ?? [])
-    .filter((entry: any) => !entry.id)
-    .map((entry: any) => entry.name as string);
+  return (data ?? []).filter((entry) => !entry.id).map((entry) => entry.name);
 }
 
-async function listFilesInFolder(supabase: any, folder: string): Promise<string[]> {
+async function listFilesInFolder(supabase: SupabaseClient, folder: string): Promise<string[]> {
   const out: string[] = [];
   let offset = 0;
   const pageSize = 1000;
@@ -35,7 +34,7 @@ async function listFilesInFolder(supabase: any, folder: string): Promise<string[
 }
 
 function ageMsFromPath(path: string): number | null {
-  // path format: {roomCode}/{sessionId}-{timestamp}.jpg
+  // path format: {roomCode}/{playerId}-{timestamp}.jpg
   const m = path.match(/-(\d{10,})\.jpg$/i);
   if (!m) return null;
   const ts = Number(m[1]);
@@ -71,9 +70,7 @@ export const Route = createFileRoute("/api/public/hooks/cleanup-avatars")({
           // Delete in batches of 100
           for (let i = 0; i < toDelete.length; i += 100) {
             const batch = toDelete.slice(i, i + 100);
-            const { error: delErr } = await supabaseAdmin.storage
-              .from("avatars")
-              .remove(batch);
+            const { error: delErr } = await supabaseAdmin.storage.from("avatars").remove(batch);
             if (delErr) {
               console.error("[cleanup-avatars] remove error", delErr);
               continue;

@@ -20,7 +20,13 @@ type Props = {
  * Broadcast-style category reveal card. Flips in from behind the shutter, holds
  * for ~900ms, then animates out. Plays a soft whoosh on entry.
  */
-export function CategoryReveal({ category, visible, subline, zIndex = 35, appearDelayMs = 0 }: Props) {
+export function CategoryReveal({
+  category,
+  visible,
+  subline,
+  zIndex = 35,
+  appearDelayMs = 0,
+}: Props) {
   const [shown, setShown] = useState(visible && appearDelayMs === 0);
   const [active, setActive] = useState(visible && appearDelayMs === 0);
 
@@ -57,11 +63,7 @@ export function CategoryReveal({ category, visible, subline, zIndex = 35, appear
     >
       <motion.div
         initial={{ scale: 0.86, opacity: 0, y: 14 }}
-        animate={
-          active
-            ? { scale: 1, opacity: 1, y: 0 }
-            : { scale: 0.96, opacity: 0, y: -10 }
-        }
+        animate={active ? { scale: 1, opacity: 1, y: 0 } : { scale: 0.96, opacity: 0, y: -10 }}
         transition={{
           duration: active ? 0.7 : 0.5,
           ease: [0.22, 1, 0.36, 1],

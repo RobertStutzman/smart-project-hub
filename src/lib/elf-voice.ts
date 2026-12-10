@@ -128,7 +128,6 @@ function cacheSet(key: string, val: string) {
   }
 }
 
-
 type FetchResult =
   | { kind: "url"; url: string }
   | { kind: "base64"; b64: string }
@@ -154,7 +153,13 @@ async function fetchAudio(
   }
   try {
     const res = await speakPersonaLine({
-      data: { text, preset, voice, roomId: activeRoomId ?? undefined, hostSessionId: activeHostSessionId },
+      data: {
+        text,
+        preset,
+        voice,
+        roomId: activeRoomId ?? undefined,
+        hostSessionId: activeHostSessionId,
+      },
     });
     if (res && "skipped" in res && res.skipped) return { kind: "skipped" };
     if (res && "audioUrl" in res && res.audioUrl) {
@@ -406,7 +411,10 @@ async function pump() {
   try {
     while (tasks.length > 0) {
       const next = tasks.shift()!;
-      if (next.gen !== generation) { next.resolve(); continue; }
+      if (next.gen !== generation) {
+        next.resolve();
+        continue;
+      }
       if (next.deadline !== undefined && Date.now() > next.deadline) {
         next.resolve();
         continue;
@@ -490,10 +498,7 @@ export function speakAsElf(text: string, opts: SpeakOptions = {}): Promise<void>
 
   // Safety: never let a hung TTS request stall the queue indefinitely.
   const safe = () =>
-    Promise.race<void>([
-      task(),
-      new Promise<void>((resolve) => window.setTimeout(resolve, 12000)),
-    ]);
+    Promise.race<void>([task(), new Promise<void>((resolve) => window.setTimeout(resolve, 12000))]);
 
   return new Promise<void>((resolve) => {
     schedule({ priority, deadline, gen: myGen, run: safe, resolve });
@@ -519,7 +524,11 @@ export function cancelElfSpeech() {
   // Resolve and drop every queued task so awaiters don't hang.
   while (tasks.length > 0) {
     const t = tasks.shift()!;
-    try { t.resolve(); } catch { /* ignore */ }
+    try {
+      t.resolve();
+    } catch {
+      /* ignore */
+    }
   }
 }
 

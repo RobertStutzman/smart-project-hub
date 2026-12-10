@@ -135,16 +135,14 @@ export function getCategoryTease(
   difficulty: string | null | undefined,
   seed: number,
 ): string {
-  const catPool = category && CATEGORY_TEASES[category] ? CATEGORY_TEASES[category] : GENERIC_TEASES;
-  const diffPool = difficulty && DIFFICULTY_REACTIONS[difficulty]
-    ? DIFFICULTY_REACTIONS[difficulty]
-    : null;
+  const catPool =
+    category && CATEGORY_TEASES[category] ? CATEGORY_TEASES[category] : GENERIC_TEASES;
+  const diffPool =
+    difficulty && DIFFICULTY_REACTIONS[difficulty] ? DIFFICULTY_REACTIONS[difficulty] : null;
   // 50/50 category vs difficulty reaction (when both present); otherwise use whichever exists.
   const useDiff = !!(diffPool && seed % 2 === 0);
   const pool = useDiff ? (diffPool as string[]) : catPool;
-  const key = useDiff
-    ? `cat-tease:diff:${difficulty}`
-    : `cat-tease:cat:${category ?? "_"}`;
+  const key = useDiff ? `cat-tease:diff:${difficulty}` : `cat-tease:cat:${category ?? "_"}`;
   return pickFresh(key, pool, { seed });
 }
 

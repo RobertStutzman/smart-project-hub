@@ -37,28 +37,45 @@ const A = {
 
 function defaultAssertions(): Assertion[] {
   return [
-    { id: A.lobbyAmbience, label: "Lobby crowd ambience starts within 5s of lobby phase", state: "pending" },
+    {
+      id: A.lobbyAmbience,
+      label: "Lobby crowd ambience starts within 5s of lobby phase",
+      state: "pending",
+    },
     { id: A.noBig321, label: "No giant 3-2-1 countdown BEFORE each question", state: "pending" },
     { id: A.questionTimer, label: "Regular question timer is 15–25s", state: "pending" },
     { id: A.finalTimer, label: "Final round timer is ~30s", state: "pending" },
     { id: A.finalDifficulty, label: "Final round pulls a 'hard' question", state: "pending" },
     { id: A.lightningNoDrop, label: "No answer drops during lightning round", state: "pending" },
     { id: A.finalMusic, label: "Final music starts near final phase", state: "pending" },
-    { id: A.noBareNumberVO, label: "Announcer never says a bare number ('2', '3')", state: "pending" },
+    {
+      id: A.noBareNumberVO,
+      label: "Announcer never says a bare number ('2', '3')",
+      state: "pending",
+    },
   ];
 }
 
-export const QAPanel = forwardRef<QAPanelRef, Props>(function QAPanel({ roomCode, roomPhase }, ref) {
+export const QAPanel = forwardRef<QAPanelRef, Props>(function QAPanel(
+  { roomCode, roomPhase },
+  ref,
+) {
   const [events, setEvents] = useState<StampedEvent[]>([]);
   const [assertions, setAssertions] = useState<Assertion[]>(defaultAssertions);
   const [filter, setFilter] = useState("");
   const [paused, setPaused] = useState(false);
   const pausedRef = useRef(false);
-  useEffect(() => { pausedRef.current = paused; }, [paused]);
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
 
-  useImperativeHandle(ref, () => ({
-    getAssertions: () => assertions,
-  }), [assertions]);
+  useImperativeHandle(
+    ref,
+    () => ({
+      getAssertions: () => assertions,
+    }),
+    [assertions],
+  );
 
   // Enable + bridge
   useEffect(() => {
@@ -66,7 +83,10 @@ export const QAPanel = forwardRef<QAPanelRef, Props>(function QAPanel({ roomCode
     const off = installDebugBridge();
     // Re-enable in child iframes on interval (they might mount later)
     const id = window.setInterval(enableDebugBus, 1500);
-    return () => { off(); window.clearInterval(id); };
+    return () => {
+      off();
+      window.clearInterval(id);
+    };
   }, []);
 
   // Subscribe
@@ -106,7 +126,9 @@ export const QAPanel = forwardRef<QAPanelRef, Props>(function QAPanel({ roomCode
       .join("\n");
     try {
       await navigator.clipboard.writeText(text);
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   };
 
   return (
@@ -199,9 +221,7 @@ export const QAPanel = forwardRef<QAPanelRef, Props>(function QAPanel({ roomCode
                     {new Date(e.t).toLocaleTimeString([], { hour12: false })}
                   </span>{" "}
                   <span className="text-cyan-400">{e.type}</span>{" "}
-                  <span className="text-zinc-500">
-                    {shortPayload(e)}
-                  </span>
+                  <span className="text-zinc-500">{shortPayload(e)}</span>
                 </li>
               ))}
           </ul>
@@ -213,7 +233,9 @@ export const QAPanel = forwardRef<QAPanelRef, Props>(function QAPanel({ roomCode
 
 function shortPayload(e: StampedEvent): string {
   const { type: _t, t: _at, from: _f, ...rest } = e as unknown as Record<string, unknown>;
-  void _t; void _at; void _f;
+  void _t;
+  void _at;
+  void _f;
   const s = JSON.stringify(rest);
   return s.length > 100 ? s.slice(0, 100) + "…" : s;
 }
@@ -255,7 +277,8 @@ function gradeLobbyAmbience(a: Assertion, events: StampedEvent[]): Assertion {
   const amb = events.find(
     (e) =>
       e.type === "ambience.start" &&
-      ((e as { layer: string }).layer === "crowd" || (e as { layer: string }).layer === "chatter") &&
+      ((e as { layer: string }).layer === "crowd" ||
+        (e as { layer: string }).layer === "chatter") &&
       e.t >= lobby.t &&
       e.t - lobby.t <= 5000,
   );
@@ -263,14 +286,18 @@ function gradeLobbyAmbience(a: Assertion, events: StampedEvent[]): Assertion {
   const blocked = events.find(
     (e) => e.type === "ambience.blocked" && e.t >= lobby.t && e.t - lobby.t <= 5000,
   );
-  if (blocked) return { ...a, state: "fail", detail: "ambience blocked by autoplay — no gesture retry" };
+  if (blocked)
+    return { ...a, state: "fail", detail: "ambience blocked by autoplay — no gesture retry" };
   // Not blocked yet, still waiting
   return { ...a, state: "pending" };
 }
 
 function gradeNoBig321(a: Assertion, events: StampedEvent[]): Assertion {
-  const bad = events.find((e) => e.type === "countdown.show" && (e as { kind: string }).kind === "big-321");
-  if (bad) return { ...a, state: "fail", detail: `fired at ${new Date(bad.t).toLocaleTimeString()}` };
+  const bad = events.find(
+    (e) => e.type === "countdown.show" && (e as { kind: string }).kind === "big-321",
+  );
+  if (bad)
+    return { ...a, state: "fail", detail: `fired at ${new Date(bad.t).toLocaleTimeString()}` };
   // Pass once we've seen at least one question so the check has been exercised
   const q = events.find((e) => e.type === "question.show");
   return { ...a, state: q ? "pass" : "pending" };
@@ -289,17 +316,18 @@ function gradeQuestionTimer(a: Assertion, events: StampedEvent[]): Assertion {
 
 function gradeFinalTimer(a: Assertion, events: StampedEvent[]): Assertion {
   const finalPhase = events.find(
-    (e) => e.type === "phase.change" &&
-      /final/.test((e as { phase: string }).phase),
+    (e) => e.type === "phase.change" && /final/.test((e as { phase: string }).phase),
   );
   if (!finalPhase) return { ...a, state: "pending" };
   const t = events.find(
-    (e) => e.type === "timer.start" &&
+    (e) =>
+      e.type === "timer.start" &&
       ((e as { scope: string }).scope === "final" ||
         ((e as { scope: string }).scope === "question" && e.t >= finalPhase.t)),
   ) as (StampedEvent & { durationS: number }) | undefined;
   if (!t) return { ...a, state: "pending" };
-  if (t.durationS >= 25 && t.durationS <= 35) return { ...a, state: "pass", detail: `${t.durationS}s` };
+  if (t.durationS >= 25 && t.durationS <= 35)
+    return { ...a, state: "pass", detail: `${t.durationS}s` };
   return { ...a, state: "fail", detail: `saw ${t.durationS}s (expected ~30)` };
 }
 
@@ -327,9 +355,7 @@ function gradeLightningNoDrop(a: Assertion, events: StampedEvent[]): Assertion {
       !/lightning/i.test((e as { phase: string }).phase),
   );
   const end = nextPhase?.t ?? Infinity;
-  const drop = events.find(
-    (e) => e.type === "drop.answer" && e.t >= lightning.t && e.t <= end,
-  );
+  const drop = events.find((e) => e.type === "drop.answer" && e.t >= lightning.t && e.t <= end);
   if (drop) return { ...a, state: "fail", detail: `drop during lightning` };
   return { ...a, state: nextPhase ? "pass" : "pending" };
 }
@@ -348,7 +374,7 @@ function gradeFinalMusic(a: Assertion, events: StampedEvent[]): Assertion {
 
 function gradeNoBareNumberVO(a: Assertion, events: StampedEvent[]): Assertion {
   const bad = events.find(
-    (e) => e.type === "tts.speak" && /^\s*[0-9]+[\s\.\!]*$/.test((e as { text: string }).text),
+    (e) => e.type === "tts.speak" && /^\s*[0-9]+[\s.!]*$/.test((e as { text: string }).text),
   );
   if (bad) return { ...a, state: "fail", detail: `spoke "${(bad as { text: string }).text}"` };
   const anyTts = events.find((e) => e.type === "tts.speak");

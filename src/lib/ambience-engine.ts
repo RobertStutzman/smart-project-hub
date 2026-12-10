@@ -29,7 +29,6 @@ let handedOff = false;
 // resume them after the user's first gesture unlocks audio.
 const wanted = new Set<"chatter" | "crowd" | "drumroll">();
 
-
 function isClient() {
   return typeof window !== "undefined";
 }
@@ -124,7 +123,13 @@ type LoopLayer = {
 function makeLoopLayer(
   url: string,
   target: number,
-  opts: { loopStart?: number; loopEnd?: number; loopEndTrim?: number; crossfadeSec?: number; continuous?: boolean } = {},
+  opts: {
+    loopStart?: number;
+    loopEnd?: number;
+    loopEndTrim?: number;
+    crossfadeSec?: number;
+    continuous?: boolean;
+  } = {},
 ): LoopLayer {
   return {
     url,
@@ -164,8 +169,18 @@ type HtmlLayer = {
   wantPlaying: boolean;
 };
 
-const chatterHtml: HtmlLayer = { url: crowdSeamlessAsset.url, target: CHATTER_TARGET, audio: null, wantPlaying: false };
-const crowdHtml: HtmlLayer = { url: crowdSeamlessAsset.url, target: CROWD_TARGET, audio: null, wantPlaying: false };
+const chatterHtml: HtmlLayer = {
+  url: crowdSeamlessAsset.url,
+  target: CHATTER_TARGET,
+  audio: null,
+  wantPlaying: false,
+};
+const crowdHtml: HtmlLayer = {
+  url: crowdSeamlessAsset.url,
+  target: CROWD_TARGET,
+  audio: null,
+  wantPlaying: false,
+};
 
 function ensureHtmlAudio(layer: HtmlLayer): HTMLAudioElement | null {
   if (!isClient()) return null;
@@ -202,9 +217,17 @@ function stopHtmlLayer(layer: HtmlLayer, fadeMs = 0) {
   const a = layer.audio;
   if (!a) return;
   if (fadeMs <= 0) {
-    try { a.pause(); } catch { /* ignore */ }
+    try {
+      a.pause();
+    } catch {
+      /* ignore */
+    }
     a.volume = 0;
-    try { a.currentTime = 0; } catch { /* ignore */ }
+    try {
+      a.currentTime = 0;
+    } catch {
+      /* ignore */
+    }
     return;
   }
   const startVol = a.volume;
@@ -217,7 +240,11 @@ function stopHtmlLayer(layer: HtmlLayer, fadeMs = 0) {
     a.volume = Math.max(0, v);
     if (i >= steps) {
       window.clearInterval(id);
-      try { a.pause(); } catch { /* ignore */ }
+      try {
+        a.pause();
+      } catch {
+        /* ignore */
+      }
     }
   }, stepMs);
 }
@@ -298,7 +325,6 @@ function scheduleSource(layer: LoopLayer, when: number) {
     layer.sources.delete(src);
   }
 }
-
 
 function pumpScheduler(layer: LoopLayer) {
   const ctx = getCtx();
@@ -422,7 +448,11 @@ export function startLobbyChatter(): Promise<boolean> {
   wanted.add("chatter");
   installWatchdog();
   return startHtmlLayer(chatterHtml).then((ok) => {
-    emitDebug(ok ? { type: "ambience.start", layer: "chatter" } : { type: "ambience.blocked", layer: "chatter" });
+    emitDebug(
+      ok
+        ? { type: "ambience.start", layer: "chatter" }
+        : { type: "ambience.blocked", layer: "chatter" },
+    );
     return ok;
   });
 }
@@ -432,7 +462,11 @@ export function startCrowd(): Promise<boolean> {
   wanted.add("crowd");
   installWatchdog();
   return startHtmlLayer(crowdHtml).then((ok) => {
-    emitDebug(ok ? { type: "ambience.start", layer: "crowd" } : { type: "ambience.blocked", layer: "crowd" });
+    emitDebug(
+      ok
+        ? { type: "ambience.start", layer: "crowd" }
+        : { type: "ambience.blocked", layer: "crowd" },
+    );
     return ok;
   });
 }
@@ -442,7 +476,11 @@ export function startDrumroll(): Promise<boolean> {
   wanted.add("drumroll");
   installWatchdog();
   return startLoop(drumroll).then((ok) => {
-    emitDebug(ok ? { type: "ambience.start", layer: "drumroll" } : { type: "ambience.blocked", layer: "drumroll" });
+    emitDebug(
+      ok
+        ? { type: "ambience.start", layer: "drumroll" }
+        : { type: "ambience.blocked", layer: "drumroll" },
+    );
     return ok;
   });
 }
@@ -476,7 +514,6 @@ export function retryBlockedAmbience(): void {
   if (wanted.has("drumroll")) void startLoop(drumroll);
 }
 
-
 /** Plays cymbal swell, fades out ambience, ready for game-show music. */
 export function climaxAndHandoff() {
   if (!isClient() || handedOff) return;
@@ -507,7 +544,6 @@ export function stopLobbyBuildup() {
   stopHtmlLayer(crowdHtml, 600);
   stopLoop(drumroll, 500);
 }
-
 
 export function setAmbienceMuted(v: boolean) {
   const wasMuted = muted;
@@ -557,4 +593,3 @@ export function unduckAmbience(ms = 500) {
 export function resetAmbience() {
   handedOff = false;
 }
-

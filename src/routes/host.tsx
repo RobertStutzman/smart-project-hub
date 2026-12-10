@@ -14,25 +14,30 @@ import {
   setEnabledCategories,
   setRoomConfig,
   setRoomContentRating,
-
   toggleTeamMode,
 } from "@/lib/rooms.functions";
 
 import { restartGame, setPhase } from "@/lib/game.functions";
-import {
-  loadHostSession,
-  saveHostSession,
-  newId,
-} from "@/lib/player-session";
+import { loadHostSession, saveHostSession, newId } from "@/lib/player-session";
 import { supabase } from "@/integrations/supabase/client";
-import { CATEGORIES, MIX_CATEGORY, emojiForCategory, mergedDefaultOffCategories } from "@/lib/categories";
+import {
+  CATEGORIES,
+  MIX_CATEGORY,
+  emojiForCategory,
+  mergedDefaultOffCategories,
+} from "@/lib/categories";
 import { useTheme } from "@/components/ThemeProvider";
-import { play, setMuted as setSoundMuted, startMusic, stopMusic, type Sfx } from "@/lib/sound-engine";
+import {
+  play,
+  setMuted as setSoundMuted,
+  startMusic,
+  stopMusic,
+  type Sfx,
+} from "@/lib/sound-engine";
 import { HostGameStage, useRevealAutoAdvance } from "@/components/host/HostGameStage";
 import { Chyron } from "@/components/host/Chyron";
 import { AchievementToast } from "@/components/host/AchievementToast";
 import { InstantReplay } from "@/components/host/InstantReplay";
-
 
 import { AudienceFeed } from "@/components/host/AudienceFeed";
 import { useHostStageMode } from "@/hooks/useHostStageMode";
@@ -48,7 +53,6 @@ import {
   type ContentRating,
 } from "@/lib/adult-mode";
 
-
 export const Route = createFileRoute("/host")({
   validateSearch: (s: Record<string, unknown>) => ({
     code: typeof s.code === "string" ? s.code.trim().toUpperCase().slice(0, 12) : undefined,
@@ -56,7 +60,10 @@ export const Route = createFileRoute("/host")({
   head: () => ({
     meta: [
       { title: "Host — Beat the Drop Trivia" },
-      { name: "description", content: "Display the game room code on your TV and start the round." },
+      {
+        name: "description",
+        content: "Display the game room code on your TV and start the round.",
+      },
       { property: "og:title", content: "Host — Beat the Drop Trivia" },
       { property: "og:description", content: "Run trivia night from the big screen." },
     ],
@@ -73,8 +80,6 @@ type Player = {
   is_audience: boolean;
 };
 
-
-
 const MUTE_KEY = "btd:muted";
 
 const CATEGORIES_KEY = "btd:enabled-categories:v2";
@@ -88,7 +93,6 @@ function getPlayerJoinOrigin() {
   if (hostname === "droptrivia.app" || hostname === "www.droptrivia.app") return origin;
   return PUBLIC_PLAYER_ORIGIN;
 }
-
 
 function HostPage() {
   const navigate = useNavigate();
@@ -106,13 +110,14 @@ function HostPage() {
   const setDifficultyModeFn = useServerFn(setDifficultyMode);
   const setRoomContentRatingFn = useServerFn(setRoomContentRating);
 
-
   const setConfigFn = useServerFn(setRoomConfig);
   const toggleTeamModeFn = useServerFn(toggleTeamMode);
   const setPhaseFn = useServerFn(setPhase);
   const restartGameFn = useServerFn(restartGame);
 
-  const [room, setRoom] = useState<{ id: string; roomCode: string; hostSessionId: string } | null>(null);
+  const [room, setRoom] = useState<{ id: string; roomCode: string; hostSessionId: string } | null>(
+    null,
+  );
   const [players, setPlayers] = useState<Player[]>([]);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -122,7 +127,6 @@ function HostPage() {
   type DifficultyMode = "easy" | "medium" | "hard" | "impossible" | null;
   const [difficultyMode, setDifficultyModeState] = useState<DifficultyMode>(null);
 
-  
   const [allowLate, setAllowLate] = useState(true);
   const [teamMode, setTeamMode] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -146,7 +150,9 @@ function HostPage() {
     clearAdultMode();
     setRatingState(null);
     const unsub = subscribeContentRating((r) => setRatingState(r));
-    return () => { unsub(); };
+    return () => {
+      unsub();
+    };
   }, []);
 
   // Push the chosen rating to the room so the server question fetcher can
@@ -158,9 +164,6 @@ function HostPage() {
     }).catch(() => {});
   }, [room, rating, setRoomContentRatingFn]);
 
-  
-  
-  
   const initRef = useRef(false);
   const playersRef = useRef<Player[]>([]);
   const pausedRef = useRef(false);
@@ -193,9 +196,7 @@ function HostPage() {
         // accidentally resume an unrelated lobby.
         const hostSessionId = customPackCode ? newId() : (existing?.sessionId ?? newId());
         const res = await createRoomFn({
-          data: customPackCode
-            ? { hostSessionId, customPackCode }
-            : { hostSessionId },
+          data: customPackCode ? { hostSessionId, customPackCode } : { hostSessionId },
         });
         saveHostSession({ sessionId: hostSessionId, roomCode: res.roomCode });
         setRoom({ id: res.id, roomCode: res.roomCode, hostSessionId });
@@ -231,25 +232,32 @@ function HostPage() {
         "postgres_changes",
         { event: "*", schema: "public", table: "rooms", filter: `id=eq.${room.id}` },
         (payload) => {
-          const next = payload.new as {
-            phase?: string;
-            round_number?: number;
-            team_mode?: boolean;
-            current_category?: string | null;
-            current_question_id?: string | null;
-            current_explanation_tts_url?: string | null;
-            difficulty_mode?: string | null;
-          } | undefined;
+          const next = payload.new as
+            | {
+                phase?: string;
+                round_number?: number;
+                team_mode?: boolean;
+                current_category?: string | null;
+                current_question_id?: string | null;
+                current_explanation_tts_url?: string | null;
+                difficulty_mode?: string | null;
+              }
+            | undefined;
           if (next?.phase) {
             setRoomPhase(next.phase);
             void import("@/lib/debug-bus").then(({ emitDebug }) =>
-              emitDebug({ type: "phase.change", phase: next.phase!, roundNumber: next.round_number }),
+              emitDebug({
+                type: "phase.change",
+                phase: next.phase!,
+                roundNumber: next.round_number,
+              }),
             );
           }
           if (typeof next?.round_number === "number") setRoundNumber(next.round_number);
           if (typeof next?.team_mode === "boolean") setTeamMode(next.team_mode);
           if (next && "current_category" in next) setActiveCategory(next.current_category ?? null);
-          if (next && "current_question_id" in next) setCurrentQuestionId(next.current_question_id ?? null);
+          if (next && "current_question_id" in next)
+            setCurrentQuestionId(next.current_question_id ?? null);
           if (next && "current_explanation_tts_url" in next) {
             setHasExplanationTts(Boolean(next.current_explanation_tts_url));
           }
@@ -259,7 +267,6 @@ function HostPage() {
               m === "easy" || m === "medium" || m === "hard" || m === "impossible" ? m : null,
             );
           }
-
         },
       )
       .subscribe();
@@ -282,9 +289,21 @@ function HostPage() {
     if (!room) return;
     const { roomCode, hostSessionId } = room;
     function onKey(e: KeyboardEvent) {
-      if (e.code !== "Space" || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (
+        e.code !== "Space" ||
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey
+      )
+        return;
       const target = e.target instanceof HTMLElement ? e.target : null;
-      if (target?.isContentEditable || target?.closest("input, textarea, select, button, a, [role='button'], [role='textbox']")) return;
+      if (
+        target?.isContentEditable ||
+        target?.closest("input, textarea, select, button, a, [role='button'], [role='textbox']")
+      )
+        return;
       e.preventDefault();
       if (e.repeat) return;
       const next = !pausedRef.current;
@@ -370,7 +389,6 @@ function HostPage() {
     };
   }, [room?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-
   // Apply mute to sound engine + drive lobby music on host TV
   useEffect(() => {
     setSoundMuted(muted);
@@ -380,11 +398,10 @@ function HostPage() {
   useEffect(() => {
     if (!room) return;
     try {
-      window.parent?.postMessage(
-        { type: "host:room", code: room.roomCode, id: room.id },
-        "*",
-      );
-    } catch {}
+      window.parent?.postMessage({ type: "host:room", code: room.roomCode, id: room.id }, "*");
+    } catch {
+      /* The optional host action should not interrupt the game. */
+    }
   }, [room?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Listen for control messages from the parent (dev playground / QA runner)
@@ -430,15 +447,16 @@ function HostPage() {
         // (this effect registers once; a stale closure would see room=null).
         try {
           window.parent?.postMessage({ type: "host:start-ack" }, "*");
-        } catch {}
+        } catch {
+          /* The optional host action should not interrupt the game. */
+        }
         actuallyStartRef.current();
         return;
       }
-
     }
     window.addEventListener("message", onMsg);
     return () => window.removeEventListener("message", onMsg);
-  }, [createRoomFn]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [createRoomFn]);
 
   useEffect(() => {
     if (!room) return;
@@ -485,9 +503,7 @@ function HostPage() {
         );
         detachGesture = undefined;
       };
-      events.forEach((e) =>
-        window.addEventListener(e, retry, { capture: true, passive: true }),
-      );
+      events.forEach((e) => window.addEventListener(e, retry, { capture: true, passive: true }));
       detachGesture = detach;
     })();
 
@@ -517,10 +533,7 @@ function HostPage() {
         const [
           { getPersonaCacheMap, getPersonaCacheMapAdult, getPersonaCacheMapAdultFemale },
           { initPersonaCache, initPersonaCacheAdult, initPersonaCacheAdultFemale, setActiveRoomId },
-        ] = await Promise.all([
-          import("@/lib/announcer.functions"),
-          import("@/lib/elf-voice"),
-        ]);
+        ] = await Promise.all([import("@/lib/announcer.functions"), import("@/lib/elf-voice")]);
         setActiveRoomId(room.id, room.hostSessionId);
         // Adult caches are only fetched when the user has opted into Adult
         // Mode via /settings/adult. Standard game stays fast and untouched.
@@ -603,11 +616,12 @@ function HostPage() {
         dlog("opener skipped: players present");
       }
     };
-    const openerTimer = isReplayLobby || alreadyWelcomed
-      ? null
-      : window.setTimeout(() => {
-          void speakWelcomeAndOpener();
-        }, 600);
+    const openerTimer =
+      isReplayLobby || alreadyWelcomed
+        ? null
+        : window.setTimeout(() => {
+            void speakWelcomeAndOpener();
+          }, 600);
 
     // Pending-quip counter prevents pile-up if cadence ever outpaces playback.
     // Also skip if the shared voice queue is busy with a welcome intro, join
@@ -654,7 +668,6 @@ function HostPage() {
       void tick();
       interval = window.setInterval(() => void tick(), quipCadence);
     }, firstQuipDelay);
-
 
     return () => {
       cancelled = true;
@@ -726,12 +739,6 @@ function HostPage() {
     })();
   }, [players, room?.id, roomPhase]);
 
-
-
-
-
-
-
   // Subscribe to audience soundboard broadcasts → play SFX from TV speakers
   // Capped to a low volume so they sit under music/announcer, and mirrored to
   // the bottom-left audience feed so players can see who triggered them.
@@ -741,9 +748,7 @@ function HostPage() {
     const channel = supabase
       .channel(`sfx-${room.roomCode}`)
       .on("broadcast", { event: "sfx" }, (msg) => {
-        const p = msg.payload as
-          | { sfx?: Sfx; nickname?: string; sessionId?: string }
-          | undefined;
+        const p = msg.payload as { sfx?: Sfx; nickname?: string; sessionId?: string } | undefined;
         if (p?.sfx) {
           play(p.sfx, 0.4);
           void import("@/lib/audience-feed").then(({ emitAudienceFeed }) =>
@@ -801,7 +806,6 @@ function HostPage() {
       void supabase.removeChannel(channel);
     };
   }, [room]);
-
 
   const joinUrl = useMemo(() => {
     if (!origin || !room) return "";
@@ -869,16 +873,14 @@ function HostPage() {
     }
   }
 
-
-
-
   const livePlayers = players.filter((p) => !p.is_audience);
   const audienceMembers = players.filter((p) => p.is_audience);
   const canStart = !!room && livePlayers.length > 0 && rating !== null;
   const availableCategories = allCategories.filter((c) => c.count > 0);
-  const mixLabel = enabledCats.size === 0 || enabledCats.size === availableCategories.length
-    ? `🎲 Surprise Mix · all ${availableCategories.length || ""} categories`.trim()
-    : `🎲 Surprise Mix · ${enabledCats.size} of ${availableCategories.length} on`;
+  const mixLabel =
+    enabledCats.size === 0 || enabledCats.size === availableCategories.length
+      ? `🎲 Surprise Mix · all ${availableCategories.length || ""} categories`.trim()
+      : `🎲 Surprise Mix · ${enabledCats.size} of ${availableCategories.length} on`;
 
   function persistEnabled(next: Set<string>) {
     // Hard-gate: Adults Only can never be enabled unless the host picked MA.
@@ -889,13 +891,16 @@ function HostPage() {
     setEnabledCats(filtered);
     try {
       window.localStorage.setItem(CATEGORIES_KEY, JSON.stringify(Array.from(filtered)));
-    } catch {}
+    } catch {
+      /* The optional host action should not interrupt the game. */
+    }
     if (room) {
       // Only collapse to "all categories" (null) when MA is on — otherwise we
       // must send the explicit list so the server excludes Adults Only.
-      const all = rating === "ma"
-        && availableCategories.length > 0
-        && filtered.size === availableCategories.length;
+      const all =
+        rating === "ma" &&
+        availableCategories.length > 0 &&
+        filtered.size === availableCategories.length;
       setEnabledCategoriesFn({
         data: {
           roomCode: room.roomCode,
@@ -924,12 +929,13 @@ function HostPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rating]);
 
-
   // Ref so the message-listener effect (registered once) always dispatches
   // to the latest actuallyStart closure — otherwise it sees room=null forever.
   const actuallyStartRef = useRef<() => void>(() => {});
   useEffect(() => {
-    actuallyStartRef.current = () => { void actuallyStart(); };
+    actuallyStartRef.current = () => {
+      void actuallyStart();
+    };
   });
 
   async function actuallyStart() {
@@ -942,14 +948,18 @@ function HostPage() {
       try {
         const { cancelElfSpeech } = await import("@/lib/elf-voice");
         cancelElfSpeech();
-      } catch (e) { console.warn("[start] cancel-elf failed", e); }
+      } catch (e) {
+        console.warn("[start] cancel-elf failed", e);
+      }
       step("stop-music");
       stopMusic();
       joinQueueRef.current = [];
       try {
         const win = window as unknown as { __btdWelcomedRooms?: Set<string> };
         win.__btdWelcomedRooms?.delete(room.id);
-      } catch {}
+      } catch {
+        /* The optional host action should not interrupt the game. */
+      }
       step("restartGame");
       await restartGameFn({
         data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId },
@@ -966,8 +976,6 @@ function HostPage() {
       toast.error(`Couldn't start: ${msg}`, { duration: 8000 });
     }
   }
-
-
 
   function handleStartClick() {
     if (!canStart) {
@@ -1009,7 +1017,6 @@ function HostPage() {
       </main>
     );
   }
-
 
   return (
     <main
@@ -1093,11 +1100,9 @@ function HostPage() {
             Game PIN
           </div>
 
-
           <div className="bg-gradient-to-b from-amber-200 via-amber-300 to-amber-500 bg-clip-text py-[0.3vh] font-mono text-[clamp(2.25rem,8vh,5rem)] font-black leading-none tracking-[0.12em] text-transparent drop-shadow-[0_8px_30px_rgba(251,191,36,0.35)]">
             {creating || !room ? "····" : room.roomCode}
           </div>
-
 
           {joinUrl && (
             <div className="flex flex-col items-center gap-2">
@@ -1121,16 +1126,19 @@ function HostPage() {
             </div>
           )}
 
-
           {customPackTitle ? (
             <div className="text-[clamp(0.7rem,1.4vh,0.95rem)] text-white/80">
-              <span className="rounded-full bg-amber-400/20 px-3 py-1 font-bold uppercase tracking-widest text-amber-200">Custom Pack</span>
+              <span className="rounded-full bg-amber-400/20 px-3 py-1 font-bold uppercase tracking-widest text-amber-200">
+                Custom Pack
+              </span>
               <span className="ml-2 font-semibold text-amber-100">{customPackTitle}</span>
             </div>
-          ) : activeCategory && (
-            <div className="text-[clamp(0.7rem,1.4vh,0.95rem)] text-white/60">
-              Category: <span className="font-semibold text-amber-200">{activeCategory}</span>
-            </div>
+          ) : (
+            activeCategory && (
+              <div className="text-[clamp(0.7rem,1.4vh,0.95rem)] text-white/60">
+                Category: <span className="font-semibold text-amber-200">{activeCategory}</span>
+              </div>
+            )
           )}
         </section>
 
@@ -1148,14 +1156,16 @@ function HostPage() {
               </span>
             )}
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-2" style={{ maxHeight: "12vh", overflow: "hidden" }}>
+          <div
+            className="flex flex-wrap items-center justify-center gap-2"
+            style={{ maxHeight: "12vh", overflow: "hidden" }}
+          >
             <AnimatePresence>
               {livePlayers.length === 0 ? (
                 <div key="lobby-empty" className="text-[clamp(0.75rem,1.6vh,1rem)] text-white/50">
                   Waiting for players…
                 </div>
               ) : (
-
                 livePlayers.map((p) => {
                   const ring =
                     p.team === "red"
@@ -1197,11 +1207,11 @@ function HostPage() {
               )}
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2">
-              {([
-                { id: "pg" as const,   emoji: "👨‍👩‍👧", label: "PG",    sub: "Family" },
-                { id: "pg13" as const, emoji: "🎓",       label: "PG-13", sub: "Teens+" },
-                { id: "ma" as const,   emoji: "🔞",       label: "MA 18+", sub: "Adults only" },
-              ]).map((opt) => {
+              {[
+                { id: "pg" as const, emoji: "👨‍👩‍👧", label: "PG", sub: "Family" },
+                { id: "pg13" as const, emoji: "🎓", label: "PG-13", sub: "Teens+" },
+                { id: "ma" as const, emoji: "🔞", label: "MA 18+", sub: "Adults only" },
+              ].map((opt) => {
                 const active = rating === opt.id;
                 const isMA = opt.id === "ma";
                 return (
@@ -1225,7 +1235,9 @@ function HostPage() {
                         : "border-white/10 bg-white/[0.04] text-white/70 hover:bg-white/[0.08]"
                     }`}
                   >
-                    <span className="text-lg leading-none" aria-hidden>{opt.emoji}</span>
+                    <span className="text-lg leading-none" aria-hidden>
+                      {opt.emoji}
+                    </span>
                     <span className="tracking-wider">{opt.label}</span>
                     <span className="text-[9px] font-normal uppercase tracking-widest opacity-70">
                       {opt.sub}
@@ -1236,14 +1248,11 @@ function HostPage() {
             </div>
           </div>
 
-
           <motion.button
             data-host-primary={canStart ? "true" : undefined}
             animate={canStart ? { scale: [1, 1.04, 1] } : { scale: 1 }}
             transition={
-              canStart
-                ? { duration: 1.6, repeat: Infinity, ease: "easeInOut" }
-                : { duration: 0.2 }
+              canStart ? { duration: 1.6, repeat: Infinity, ease: "easeInOut" } : { duration: 0.2 }
             }
             onClick={handleStartClick}
             className={`rounded-2xl px-[clamp(1.5rem,4vw,3rem)] py-[clamp(0.6rem,1.8vh,1rem)] text-[clamp(1rem,2.4vh,1.5rem)] font-black uppercase tracking-wider shadow-lg transition ${
@@ -1270,54 +1279,48 @@ function HostPage() {
               {mixLabel}
             </button>
             <AnimatePresence>
-              {true && (
-                <motion.div
-                  key="cat-nudge"
-                  initial={{ opacity: 0, x: 8 }}
-                  animate={{ opacity: 1, x: [0, 6, 0] }}
-                  exit={{ opacity: 0, x: 8 }}
-                  transition={{
-                    opacity: { duration: 0.4 },
-                    x: { duration: 1.8, repeat: Infinity, ease: "easeInOut" },
-                  }}
-                  className="pointer-events-none flex max-w-full items-center justify-center gap-1.5"
-                  style={{ filter: "drop-shadow(0 0 10px oklch(0.85 0.18 85 / 0.45))" }}
+              <motion.div
+                key="cat-nudge"
+                initial={{ opacity: 0, x: 8 }}
+                animate={{ opacity: 1, x: [0, 6, 0] }}
+                exit={{ opacity: 0, x: 8 }}
+                transition={{
+                  opacity: { duration: 0.4 },
+                  x: { duration: 1.8, repeat: Infinity, ease: "easeInOut" },
+                }}
+                className="pointer-events-none flex max-w-full items-center justify-center gap-1.5"
+                style={{ filter: "drop-shadow(0 0 10px oklch(0.85 0.18 85 / 0.45))" }}
+              >
+                <svg
+                  width="34"
+                  height="18"
+                  viewBox="0 0 34 18"
+                  fill="none"
+                  className="order-2 rotate-90 text-amber-300"
+                  aria-hidden
                 >
-                  <svg
-                    width="34"
-                    height="18"
-                    viewBox="0 0 34 18"
+                  <path
+                    d="M30 9 C 22 9, 14 4, 4 9"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
                     fill="none"
-                    className="order-2 rotate-90 text-amber-300"
-                    aria-hidden
-                  >
-                    <path
-                      d="M30 9 C 22 9, 14 4, 4 9"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      fill="none"
-                    />
-                    <path
-                      d="M10 4 L4 9 L10 14"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      fill="none"
-                    />
-                  </svg>
-                  <span
-                    className="order-1 whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.2em] text-amber-200"
-                  >
-                    pick your categories!
-                  </span>
-                </motion.div>
-              )}
+                  />
+                  <path
+                    d="M10 4 L4 9 L10 14"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    fill="none"
+                  />
+                </svg>
+                <span className="order-1 whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.2em] text-amber-200">
+                  pick your categories!
+                </span>
+              </motion.div>
             </AnimatePresence>
           </div>
-
-
 
           <div className="[@media(max-height:900px)]:hidden">
             <LobbyTipCarousel />
@@ -1356,7 +1359,6 @@ function HostPage() {
               transition={{ type: "spring", damping: 28, stiffness: 260 }}
               className="fixed right-0 top-0 z-50 flex h-[100vh] w-full max-w-md flex-col overflow-y-auto border-l border-white/10 bg-[oklch(0.10_0.02_270)] p-5 shadow-2xl"
             >
-
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-lg font-bold text-white">Settings</h2>
                 <button
@@ -1378,8 +1380,6 @@ function HostPage() {
                 </span>
               </Link>
 
-
-
               <div className="mb-5">
                 <h3 className="mb-2 text-xs font-bold uppercase tracking-widest text-amber-200/80">
                   Mode
@@ -1388,13 +1388,20 @@ function HostPage() {
                   Pick a vibe. Locks every question this game to one difficulty bucket.
                 </p>
                 <div className="grid grid-cols-2 gap-2">
-                  {([
-                    { mode: null,         emoji: "🎲", label: "Surprise Me",  sub: "All difficulties" },
-                    { mode: "easy",       emoji: "🍦", label: "Chill Mode",   sub: "Easy only" },
-                    { mode: "medium",     emoji: "🚗", label: "Cruise Mode",  sub: "Medium only" },
-                    { mode: "hard",       emoji: "🔥", label: "Sweat Mode",   sub: "Hard only" },
-                    { mode: "impossible", emoji: "🧠", label: "Galaxy Brain", sub: "Impossible only" },
-                  ] as { mode: DifficultyMode; emoji: string; label: string; sub: string }[]).map((m) => {
+                  {(
+                    [
+                      { mode: null, emoji: "🎲", label: "Surprise Me", sub: "All difficulties" },
+                      { mode: "easy", emoji: "🍦", label: "Chill Mode", sub: "Easy only" },
+                      { mode: "medium", emoji: "🚗", label: "Cruise Mode", sub: "Medium only" },
+                      { mode: "hard", emoji: "🔥", label: "Sweat Mode", sub: "Hard only" },
+                      {
+                        mode: "impossible",
+                        emoji: "🧠",
+                        label: "Galaxy Brain",
+                        sub: "Impossible only",
+                      },
+                    ] as { mode: DifficultyMode; emoji: string; label: string; sub: string }[]
+                  ).map((m) => {
                     const selected = difficultyMode === m.mode;
                     return (
                       <button
@@ -1438,12 +1445,21 @@ function HostPage() {
                   </span>
                 </div>
                 <p className="mb-2 text-[11px] leading-snug text-white/50">
-                  Questions are pulled at random from whatever's checked. Tap a category to toggle it.
+                  Questions are pulled at random from whatever's checked. Tap a category to toggle
+                  it.
                 </p>
                 <div className="mb-3 grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => persistEnabled(new Set(availableCategories.filter((c) => rating === "ma" || c.name !== "Adults Only").map((c) => c.name)))}
+                    onClick={() =>
+                      persistEnabled(
+                        new Set(
+                          availableCategories
+                            .filter((c) => rating === "ma" || c.name !== "Adults Only")
+                            .map((c) => c.name),
+                        ),
+                      )
+                    }
                     className="rounded-lg border border-amber-300/50 bg-amber-300/10 px-3 py-2 text-xs font-bold uppercase tracking-wider text-amber-100 transition hover:bg-amber-300/25"
                   >
                     ✓ Select all
@@ -1476,7 +1492,9 @@ function HostPage() {
                       return (
                         <button
                           key={c.name}
-                          onClick={() => { if (!disabled) toggleCategory(c.name); }}
+                          onClick={() => {
+                            if (!disabled) toggleCategory(c.name);
+                          }}
                           disabled={disabled}
                           title={title}
                           className={`relative flex items-center gap-2 rounded-lg border p-2 text-left transition ${
@@ -1489,9 +1507,15 @@ function HostPage() {
                                   : "border-white/10 bg-white/[0.04] text-white/70 hover:bg-white/10"
                           }`}
                         >
-                          <span className="text-lg leading-none">{adultLocked ? "🔒" : emojiForCategory(c.name)}</span>
-                          <span className="flex-1 text-xs font-semibold leading-tight">{c.name}</span>
-                          <span className="text-[10px] text-white/40">{empty ? "empty" : c.count}</span>
+                          <span className="text-lg leading-none">
+                            {adultLocked ? "🔒" : emojiForCategory(c.name)}
+                          </span>
+                          <span className="flex-1 text-xs font-semibold leading-tight">
+                            {c.name}
+                          </span>
+                          <span className="text-[10px] text-white/40">
+                            {empty ? "empty" : c.count}
+                          </span>
                         </button>
                       );
                     })
@@ -1503,9 +1527,6 @@ function HostPage() {
                   </p>
                 ) : null}
               </div>
-
-
-
 
               <div className="mb-5">
                 <h3 className="mb-2 text-xs font-bold uppercase tracking-widest text-amber-200/80">
@@ -1533,15 +1554,11 @@ function HostPage() {
                 </div>
               </div>
 
-
               {/* Keyboard hints hidden — players don't need them. Spacebar pause still works. */}
             </motion.aside>
           </Fragment>
         )}
       </AnimatePresence>
-
-
-
 
       <AnimatePresence>
         {paused && (
@@ -1552,7 +1569,6 @@ function HostPage() {
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-40 grid place-items-center bg-background/85 backdrop-blur"
           >
-
             <div className="text-center">
               <div className="font-display text-7xl font-black">Paused</div>
             </div>
@@ -1566,8 +1582,9 @@ function HostPage() {
           <div className="w-full max-w-md rounded-3xl border-2 border-red-500/70 bg-[oklch(0.10_0.02_270)] p-6 shadow-2xl">
             <h3 className="text-xl font-black text-white">Enable MA · 18+ only</h3>
             <p className="mt-3 text-sm text-white/70">
-              MA unleashes crude profanity, roasts, and sexual humor from the host and a female co-host. Not for kids,
-              not for the office, definitely not for family game night with grandma.
+              MA unleashes crude profanity, roasts, and sexual humor from the host and a female
+              co-host. Not for kids, not for the office, definitely not for family game night with
+              grandma.
             </p>
             <label className="mt-5 flex items-start gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3 cursor-pointer">
               <input
@@ -1577,7 +1594,8 @@ function HostPage() {
                 className="mt-1 h-4 w-4 accent-red-500"
               />
               <span className="text-xs text-white/80">
-                I confirm I am <strong>18 years or older</strong> and that no minors are in the room.
+                I confirm I am <strong>18 years or older</strong> and that no minors are in the
+                room.
               </span>
             </label>
             <label className="mt-2 flex items-start gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3 cursor-pointer">
@@ -1588,13 +1606,16 @@ function HostPage() {
                 className="mt-1 h-4 w-4 accent-red-500"
               />
               <span className="text-xs text-white/80">
-                I accept full responsibility for who hears this content. MA auto-disables when the tab closes or the game ends.
+                I accept full responsibility for who hears this content. MA auto-disables when the
+                tab closes or the game ends.
               </span>
             </label>
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => { setMaConfirmOpen(false); }}
+                onClick={() => {
+                  setMaConfirmOpen(false);
+                }}
                 className="rounded-full border border-white/15 px-4 py-2 text-sm font-semibold text-white/80 hover:bg-white/10"
               >
                 Cancel
@@ -1615,8 +1636,6 @@ function HostPage() {
           </div>
         </div>
       )}
-
-
     </main>
   );
 }
@@ -1659,9 +1678,6 @@ async function loadPlayers(roomId: string): Promise<Player[]> {
     .order("created_at", { ascending: true });
   return (data ?? []) as Player[];
 }
-
-
-
 
 const LOBBY_HOST_TIPS = [
   "Phones out. Thumbs warm.",
@@ -1733,10 +1749,13 @@ function CustomCodeEntry({ onSubmit }: { onSubmit: (code: string) => void }) {
       >
         Load
       </button>
-      <button type="button" onClick={() => setOpen(false)} className="text-xs text-white/40 hover:text-white">
+      <button
+        type="button"
+        onClick={() => setOpen(false)}
+        className="text-xs text-white/40 hover:text-white"
+      >
         ✕
       </button>
     </form>
   );
 }
-

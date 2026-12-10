@@ -30,8 +30,20 @@ export const submitCustomOrder = createServerFn({ method: "POST" })
     z.object({
       customerName: z.string().trim().min(1).max(120),
       customerEmail: z.string().trim().email().max(255),
-      eventType: z.enum(["wedding", "bachelorette", "bachelor", "birthday", "roast", "anniversary", "other"]),
-      eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+      eventType: z.enum([
+        "wedding",
+        "bachelorette",
+        "bachelor",
+        "birthday",
+        "roast",
+        "anniversary",
+        "other",
+      ]),
+      eventDate: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .nullable()
+        .optional(),
       honoreeNames: z.string().trim().min(1).max(200),
       questionCount: z.number().int().min(5).max(50),
       tone: z.enum(["clean", "medium", "spicy", "roast"]),
@@ -74,7 +86,9 @@ export const listCustomOrders = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await supabaseAdmin
       .from("custom_orders")
-      .select("*, pack:custom_packs!custom_orders_pack_fk(id, pack_code, title, is_active, expires_at, single_use, used_at)")
+      .select(
+        "*, pack:custom_packs!custom_orders_pack_fk(id, pack_code, title, is_active, expires_at, single_use, used_at)",
+      )
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
     return { orders: data ?? [] };
@@ -112,7 +126,9 @@ export const getCustomOrder = createServerFn({ method: "POST" })
     if (pack?.category_tag) {
       const { data: qs } = await supabaseAdmin
         .from("questions")
-        .select("id, category, question_text, correct_answer, wrong_1, wrong_2, wrong_3, explanation, difficulty, created_at")
+        .select(
+          "id, category, question_text, correct_answer, wrong_1, wrong_2, wrong_3, explanation, difficulty, created_at",
+        )
         .eq("category", pack.category_tag)
         .order("created_at", { ascending: true });
       questions = (qs ?? []) as CustomQ[];
@@ -129,7 +145,8 @@ async function ensurePackForOrder(orderId: string) {
     .eq("id", orderId)
     .maybeSingle();
   if (!order) throw new Error("Order not found");
-  if ((order as { pack: unknown }).pack) return (order as { pack: { id: string; pack_code: string; category_tag: string } }).pack;
+  if ((order as { pack: unknown }).pack)
+    return (order as { pack: { id: string; pack_code: string; category_tag: string } }).pack;
 
   // Allocate a unique pack code
   let code = "";
@@ -195,10 +212,13 @@ export const draftCustomQuestionsWithAI = createServerFn({ method: "POST" })
       intake_payload: Record<string, string>;
     };
     const toneCue =
-      o.tone === "clean" ? "Keep everything wholesome and family-friendly. No crude humor."
-      : o.tone === "medium" ? "Playful, light teasing. Nothing X-rated."
-      : o.tone === "spicy" ? "Adult humor okay. Cheeky innuendo welcome. No slurs or actually mean content."
-      : "Roast-level. Bold, savage, hilarious. Still no slurs, no truly mean-spirited attacks.";
+      o.tone === "clean"
+        ? "Keep everything wholesome and family-friendly. No crude humor."
+        : o.tone === "medium"
+          ? "Playful, light teasing. Nothing X-rated."
+          : o.tone === "spicy"
+            ? "Adult humor okay. Cheeky innuendo welcome. No slurs or actually mean content."
+            : "Roast-level. Bold, savage, hilarious. Still no slurs, no truly mean-spirited attacks.";
 
     const intakeBlob = Object.entries(o.intake_payload || {})
       .filter(([, v]) => typeof v === "string" && v.trim().length > 0)
@@ -243,7 +263,15 @@ export const draftCustomQuestionsWithAI = createServerFn({ method: "POST" })
                         explanation: { type: "string" },
                         difficulty: { type: "string", enum: ["easy", "medium", "hard"] },
                       },
-                      required: ["question_text", "correct_answer", "wrong_1", "wrong_2", "wrong_3", "explanation", "difficulty"],
+                      required: [
+                        "question_text",
+                        "correct_answer",
+                        "wrong_1",
+                        "wrong_2",
+                        "wrong_3",
+                        "explanation",
+                        "difficulty",
+                      ],
                       additionalProperties: false,
                     },
                   },
@@ -325,11 +353,18 @@ export const upsertCustomQuestion = createServerFn({ method: "POST" })
     if (!pack) throw new Error("Pack not found");
     const payload = { ...data.question, category: (pack as { category_tag: string }).category_tag };
     if (data.question.id) {
-      const { error } = await supabaseAdmin.from("questions").update(payload).eq("id", data.question.id);
+      const { error } = await supabaseAdmin
+        .from("questions")
+        .update(payload)
+        .eq("id", data.question.id);
       if (error) throw new Error(error.message);
       return { ok: true, id: data.question.id };
     }
-    const { data: row, error } = await supabaseAdmin.from("questions").insert(payload).select("id").single();
+    const { data: row, error } = await supabaseAdmin
+      .from("questions")
+      .insert(payload)
+      .select("id")
+      .single();
     if (error) throw new Error(error.message);
     return { ok: true, id: row.id };
   });
@@ -413,7 +448,12 @@ export const lookupCustomPack = createServerFn({ method: "POST" })
       category_tag: string;
     };
     if (!p.is_active) return { ok: false as const, error: "This code is not active." };
-    if (p.expires_at && new Date(p.expires_at) < new Date()) return { ok: false as const, error: "This code has expired." };
-    if (p.single_use && p.used_at) return { ok: false as const, error: "This code has already been used." };
-    return { ok: true as const, pack: { id: p.id, title: p.title, packCode: p.pack_code, categoryTag: p.category_tag } };
+    if (p.expires_at && new Date(p.expires_at) < new Date())
+      return { ok: false as const, error: "This code has expired." };
+    if (p.single_use && p.used_at)
+      return { ok: false as const, error: "This code has already been used." };
+    return {
+      ok: true as const,
+      pack: { id: p.id, title: p.title, packCode: p.pack_code, categoryTag: p.category_tag },
+    };
   });

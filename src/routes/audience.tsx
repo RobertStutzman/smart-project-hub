@@ -3,11 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { useServerFn } from "@tanstack/react-start";
 import { joinRoom, setAudienceMode } from "@/lib/rooms.functions";
-import {
-  getOrCreateSessionId,
-  loadPlayerSession,
-  savePlayerSession,
-} from "@/lib/player-session";
+import { getOrCreateSessionId, loadPlayerSession, savePlayerSession } from "@/lib/player-session";
 import { supabase } from "@/integrations/supabase/client";
 
 const searchSchema = z.object({
@@ -39,7 +35,11 @@ function AudiencePage() {
   const setAudienceFn = useServerFn(setAudienceMode);
 
   const existing = typeof window !== "undefined" ? loadPlayerSession() : null;
-  const sanitizeCode = (v: string) => v.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+  const sanitizeCode = (v: string) =>
+    v
+      .toUpperCase()
+      .replace(/[^A-Z]/g, "")
+      .slice(0, 4);
 
   const [code, setCode] = useState(sanitizeCode(search.code ?? existing?.roomCode ?? ""));
   const [nickname, setNickname] = useState(existing?.nickname ?? "");
@@ -68,7 +68,11 @@ function AudiencePage() {
     if (!joined) return;
     let cancel = false;
     async function load() {
-      const { data: room } = await supabase.from("rooms").select("id").eq("room_code", code).maybeSingle();
+      const { data: room } = await supabase
+        .from("rooms")
+        .select("id")
+        .eq("room_code", code)
+        .maybeSingle();
       if (!room || cancel) return;
       const { count } = await supabase
         .from("players")
@@ -92,7 +96,9 @@ function AudiencePage() {
     setError(null);
     try {
       const sid = getOrCreateSessionId();
-      const player = await joinFn({ data: { roomCode: code, nickname: nickname.trim(), sessionId: sid } });
+      const player = await joinFn({
+        data: { roomCode: code, nickname: nickname.trim(), sessionId: sid },
+      });
       setAudienceId(player.playerId);
       await setAudienceFn({ data: { roomCode: code, sessionId: sid, isAudience: true } });
       savePlayerSession({ sessionId: sid, roomCode: code, nickname: nickname.trim() });
@@ -111,9 +117,10 @@ function AudiencePage() {
         event: "sfx",
         payload: { sfx, nickname: nickname.trim(), sessionId: audienceId },
       });
-    } catch {}
+    } catch {
+      /* A failed reaction should not interrupt the audience view. */
+    }
   }
-
 
   if (!joined) {
     return (
@@ -129,7 +136,8 @@ function AudiencePage() {
             <div className="text-xs font-bold uppercase tracking-[0.4em] text-accent">Audience</div>
             <h1 className="mt-2 font-display text-4xl font-bold tracking-tight">Watch and cheer</h1>
             <p className="mt-2 text-sm text-muted-foreground">
-              You won't take a player slot. Send reactions, see live scores, and vote on bonus polls.
+              You won't take a player slot. Send reactions, see live scores, and vote on bonus
+              polls.
             </p>
             <form onSubmit={handleJoin} className="mt-8 flex flex-col gap-5">
               <div>
@@ -179,9 +187,7 @@ function AudiencePage() {
         <div className="text-center">
           <div className="text-xs font-bold uppercase tracking-[0.4em] text-accent">Audience</div>
           <div className="mt-1 font-mono text-3xl font-black tracking-[0.3em]">{code}</div>
-          <div className="mt-2 text-sm text-muted-foreground">
-            {audienceCount} in the audience
-          </div>
+          <div className="mt-2 text-sm text-muted-foreground">{audienceCount} in the audience</div>
         </div>
 
         <div className="my-auto rounded-3xl border border-border bg-card p-6 shadow-sm">

@@ -108,8 +108,6 @@ const IDLE_JOIN_NUDGE: string[] = [
   ...EXTRA_IDLE_JOIN_NUDGE,
 ];
 
-
-
 function fill(line: string, count: number, code: string): string {
   return line.replaceAll("{count}", String(count)).replaceAll("{code}", code);
 }
@@ -127,10 +125,19 @@ export function pickLobbyLine(
   if (isAdultMode()) return pickLobbyLineAdult(history, count, code);
   let pool: string[];
   let bucket: string;
-  if (count === 0) { pool = [...IDLE_EMPTY, ...IDLE_JOIN_NUDGE, ...IDLE_GENERIC]; bucket = "empty"; }
-  else if (count <= 2) { pool = [...IDLE_LOW, ...IDLE_GENERIC]; bucket = "low"; }
-  else if (count <= 5) { pool = [...IDLE_MID, ...IDLE_GENERIC]; bucket = "mid"; }
-  else { pool = [...IDLE_HIGH, ...IDLE_GENERIC]; bucket = "high"; }
+  if (count === 0) {
+    pool = [...IDLE_EMPTY, ...IDLE_JOIN_NUDGE, ...IDLE_GENERIC];
+    bucket = "empty";
+  } else if (count <= 2) {
+    pool = [...IDLE_LOW, ...IDLE_GENERIC];
+    bucket = "low";
+  } else if (count <= 5) {
+    pool = [...IDLE_MID, ...IDLE_GENERIC];
+    bucket = "mid";
+  } else {
+    pool = [...IDLE_HIGH, ...IDLE_GENERIC];
+    bucket = "high";
+  }
 
   // Seed the shared no-repeat window with the caller's recent-history
   // entries so both sources of memory agree.

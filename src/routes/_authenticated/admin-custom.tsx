@@ -34,7 +34,15 @@ type Order = {
   intake_payload: Record<string, string>;
   admin_notes: string | null;
   delivered_at: string | null;
-  pack: { id: string; pack_code: string; title: string; is_active: boolean; expires_at: string | null; single_use: boolean; used_at: string | null } | null;
+  pack: {
+    id: string;
+    pack_code: string;
+    title: string;
+    is_active: boolean;
+    expires_at: string | null;
+    single_use: boolean;
+    used_at: string | null;
+  } | null;
 };
 
 type Question = {
@@ -67,10 +75,12 @@ function AdminCustomPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    checkAdmin().then((r) => {
-      setIsAdmin(r.isAdmin);
-      setAuthChecked(true);
-    }).catch(() => setAuthChecked(true));
+    checkAdmin()
+      .then((r) => {
+        setIsAdmin(r.isAdmin);
+        setAuthChecked(true);
+      })
+      .catch(() => setAuthChecked(true));
   }, [checkAdmin]);
 
   const refreshOrders = useCallback(async () => {
@@ -86,15 +96,18 @@ function AdminCustomPage() {
     if (isAdmin) void refreshOrders();
   }, [isAdmin, refreshOrders]);
 
-  const loadOrder = useCallback(async (id: string) => {
-    try {
-      const r = await getFn({ data: { orderId: id } });
-      setSelected(r.order as unknown as Order);
-      setQuestions(r.questions as Question[]);
-    } catch (e) {
-      toast.error((e as Error).message);
-    }
-  }, [getFn]);
+  const loadOrder = useCallback(
+    async (id: string) => {
+      try {
+        const r = await getFn({ data: { orderId: id } });
+        setSelected(r.order as unknown as Order);
+        setQuestions(r.questions as Question[]);
+      } catch (e) {
+        toast.error((e as Error).message);
+      }
+    },
+    [getFn],
+  );
 
   async function runDraft() {
     if (!selected) return;
@@ -130,7 +143,9 @@ function AdminCustomPage() {
             wrong_2: q.wrong_2,
             wrong_3: q.wrong_3,
             explanation: q.explanation ?? "",
-            difficulty: (["easy", "medium", "hard", "impossible"].includes(q.difficulty) ? q.difficulty : "medium") as "easy" | "medium" | "hard" | "impossible",
+            difficulty: (["easy", "medium", "hard", "impossible"].includes(q.difficulty)
+              ? q.difficulty
+              : "medium") as "easy" | "medium" | "hard" | "impossible",
           },
         },
       });
@@ -172,13 +187,23 @@ function AdminCustomPage() {
   }
 
   if (!authChecked) return <main className="p-8 text-white">Checking access…</main>;
-  if (!isAdmin) return <main className="p-8 text-white">Admin access required. <Link to="/admin" className="underline">Back</Link></main>;
+  if (!isAdmin)
+    return (
+      <main className="p-8 text-white">
+        Admin access required.{" "}
+        <Link to="/admin" className="underline">
+          Back
+        </Link>
+      </main>
+    );
 
   return (
     <main className="min-h-screen bg-slate-950 text-white">
       <header className="border-b border-white/10 px-6 py-4">
         <div className="flex items-center gap-4">
-          <Link to="/admin" className="text-sm text-white/60 hover:text-white">← Admin</Link>
+          <Link to="/admin" className="text-sm text-white/60 hover:text-white">
+            ← Admin
+          </Link>
           <h1 className="text-xl font-black">Custom Packs Queue</h1>
         </div>
       </header>
@@ -187,20 +212,26 @@ function AdminCustomPage() {
         <aside className="h-[calc(100vh-65px)] overflow-y-auto border-r border-white/10">
           {orders.length === 0 ? (
             <div className="p-6 text-sm text-white/50">No orders yet.</div>
-          ) : orders.map((o) => (
-            <button
-              key={o.id}
-              onClick={() => loadOrder(o.id)}
-              className={`block w-full border-b border-white/5 px-4 py-3 text-left text-sm transition hover:bg-white/5 ${selected?.id === o.id ? "bg-white/10" : ""}`}
-            >
-              <div className="flex items-center justify-between">
-                <div className="font-bold">{o.honoree_names}</div>
-                <StatusPill status={o.status} />
-              </div>
-              <div className="mt-1 text-xs text-white/50">{o.event_type} · {o.customer_email}</div>
-              {o.pack && <div className="mt-1 font-mono text-xs text-amber-300">{o.pack.pack_code}</div>}
-            </button>
-          ))}
+          ) : (
+            orders.map((o) => (
+              <button
+                key={o.id}
+                onClick={() => loadOrder(o.id)}
+                className={`block w-full border-b border-white/5 px-4 py-3 text-left text-sm transition hover:bg-white/5 ${selected?.id === o.id ? "bg-white/10" : ""}`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="font-bold">{o.honoree_names}</div>
+                  <StatusPill status={o.status} />
+                </div>
+                <div className="mt-1 text-xs text-white/50">
+                  {o.event_type} · {o.customer_email}
+                </div>
+                {o.pack && (
+                  <div className="mt-1 font-mono text-xs text-amber-300">{o.pack.pack_code}</div>
+                )}
+              </button>
+            ))
+          )}
         </aside>
 
         <section className="h-[calc(100vh-65px)] overflow-y-auto p-6">
@@ -214,7 +245,8 @@ function AdminCustomPage() {
                   <div className="text-sm text-white/60">
                     {selected.event_type}
                     {selected.event_date && ` · ${selected.event_date}`}
-                    {" · "}{selected.customer_name} ({selected.customer_email})
+                    {" · "}
+                    {selected.customer_name} ({selected.customer_email})
                   </div>
                 </div>
                 <StatusPill status={selected.status} />
@@ -224,7 +256,9 @@ function AdminCustomPage() {
                 <div className="rounded-lg border border-amber-400/40 bg-amber-400/10 p-4">
                   <div className="text-xs uppercase tracking-widest text-amber-300">Pack code</div>
                   <div className="mt-1 flex items-center gap-3">
-                    <code className="font-mono text-2xl font-black text-amber-200">{selected.pack.pack_code}</code>
+                    <code className="font-mono text-2xl font-black text-amber-200">
+                      {selected.pack.pack_code}
+                    </code>
                     <button
                       onClick={() => {
                         navigator.clipboard.writeText(selected.pack!.pack_code);
@@ -244,8 +278,13 @@ function AdminCustomPage() {
               <details className="rounded-lg border border-white/10 bg-white/5 p-4">
                 <summary className="cursor-pointer text-sm font-bold">Intake details</summary>
                 <div className="mt-3 space-y-3 text-sm">
-                  <div><strong className="text-amber-200">Tone:</strong> {selected.tone}</div>
-                  <div><strong className="text-amber-200">Question count:</strong> {selected.question_count}</div>
+                  <div>
+                    <strong className="text-amber-200">Tone:</strong> {selected.tone}
+                  </div>
+                  <div>
+                    <strong className="text-amber-200">Question count:</strong>{" "}
+                    {selected.question_count}
+                  </div>
                   {Object.entries(selected.intake_payload || {}).map(([k, v]) =>
                     v && v.trim() ? (
                       <div key={k}>
@@ -320,10 +359,22 @@ function StatusPill({ status }: { status: string }) {
     delivered: "bg-purple-500/30 text-purple-200",
     cancelled: "bg-red-500/30 text-red-200",
   };
-  return <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest ${map[status] || "bg-white/10 text-white/70"}`}>{status}</span>;
+  return (
+    <span
+      className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest ${map[status] || "bg-white/10 text-white/70"}`}
+    >
+      {status}
+    </span>
+  );
 }
 
-function QuestionEditor({ q, index, onSave, onDelete, busy }: {
+function QuestionEditor({
+  q,
+  index,
+  onSave,
+  onDelete,
+  busy,
+}: {
   q: Question;
   index: number;
   onSave: (q: Question) => void;
@@ -335,8 +386,12 @@ function QuestionEditor({ q, index, onSave, onDelete, busy }: {
   return (
     <div className="rounded-lg border border-white/10 bg-white/5 p-4">
       <div className="mb-2 flex items-center justify-between">
-        <div className="text-xs font-bold uppercase tracking-widest text-white/40">Q{index + 1}</div>
-        <button onClick={onDelete} className="text-xs text-red-300 hover:text-red-200">Delete</button>
+        <div className="text-xs font-bold uppercase tracking-widest text-white/40">
+          Q{index + 1}
+        </div>
+        <button onClick={onDelete} className="text-xs text-red-300 hover:text-red-200">
+          Delete
+        </button>
       </div>
       <textarea
         value={draft.question_text}
@@ -347,35 +402,54 @@ function QuestionEditor({ q, index, onSave, onDelete, busy }: {
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
         <label className="text-xs">
           <span className="text-emerald-300">✓ Correct</span>
-          <input value={draft.correct_answer} onChange={(e) => setDraft({ ...draft, correct_answer: e.target.value })}
-            className="mt-1 w-full rounded border border-emerald-400/30 bg-black/30 p-2 text-sm" />
+          <input
+            value={draft.correct_answer}
+            onChange={(e) => setDraft({ ...draft, correct_answer: e.target.value })}
+            className="mt-1 w-full rounded border border-emerald-400/30 bg-black/30 p-2 text-sm"
+          />
         </label>
         <label className="text-xs">
           <span className="text-white/50">Wrong 1</span>
-          <input value={draft.wrong_1} onChange={(e) => setDraft({ ...draft, wrong_1: e.target.value })}
-            className="mt-1 w-full rounded border border-white/10 bg-black/30 p-2 text-sm" />
+          <input
+            value={draft.wrong_1}
+            onChange={(e) => setDraft({ ...draft, wrong_1: e.target.value })}
+            className="mt-1 w-full rounded border border-white/10 bg-black/30 p-2 text-sm"
+          />
         </label>
         <label className="text-xs">
           <span className="text-white/50">Wrong 2</span>
-          <input value={draft.wrong_2} onChange={(e) => setDraft({ ...draft, wrong_2: e.target.value })}
-            className="mt-1 w-full rounded border border-white/10 bg-black/30 p-2 text-sm" />
+          <input
+            value={draft.wrong_2}
+            onChange={(e) => setDraft({ ...draft, wrong_2: e.target.value })}
+            className="mt-1 w-full rounded border border-white/10 bg-black/30 p-2 text-sm"
+          />
         </label>
         <label className="text-xs">
           <span className="text-white/50">Wrong 3</span>
-          <input value={draft.wrong_3} onChange={(e) => setDraft({ ...draft, wrong_3: e.target.value })}
-            className="mt-1 w-full rounded border border-white/10 bg-black/30 p-2 text-sm" />
+          <input
+            value={draft.wrong_3}
+            onChange={(e) => setDraft({ ...draft, wrong_3: e.target.value })}
+            className="mt-1 w-full rounded border border-white/10 bg-black/30 p-2 text-sm"
+          />
         </label>
       </div>
       <label className="mt-2 block text-xs">
         <span className="text-white/50">Explanation (read aloud after reveal)</span>
-        <textarea value={draft.explanation ?? ""} onChange={(e) => setDraft({ ...draft, explanation: e.target.value })}
-          rows={2} className="mt-1 w-full rounded border border-white/10 bg-black/30 p-2 text-sm" />
+        <textarea
+          value={draft.explanation ?? ""}
+          onChange={(e) => setDraft({ ...draft, explanation: e.target.value })}
+          rows={2}
+          className="mt-1 w-full rounded border border-white/10 bg-black/30 p-2 text-sm"
+        />
       </label>
       <div className="mt-2 flex items-center gap-3">
         <label className="text-xs">
           <span className="text-white/50">Difficulty</span>
-          <select value={draft.difficulty} onChange={(e) => setDraft({ ...draft, difficulty: e.target.value })}
-            className="ml-2 rounded border border-white/10 bg-black/30 p-1 text-sm">
+          <select
+            value={draft.difficulty}
+            onChange={(e) => setDraft({ ...draft, difficulty: e.target.value })}
+            className="ml-2 rounded border border-white/10 bg-black/30 p-1 text-sm"
+          >
             <option value="easy">easy</option>
             <option value="medium">medium</option>
             <option value="hard">hard</option>

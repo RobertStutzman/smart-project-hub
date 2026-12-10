@@ -69,11 +69,7 @@ const WORST_TEMPLATES: Record<WorstKind, string[]> = {
     "Posted a clean zero. Pristine.",
     "0 points. A choice.",
   ],
-  low: [
-    "Limped home with {n} pts",
-    "Crawled to {n}. We saw.",
-    "A modest {n} pts. Very modest.",
-  ],
+  low: ["Limped home with {n} pts", "Crawled to {n}. We saw.", "A modest {n} pts. Very modest."],
   no_fast: [
     "Never once locked in first",
     "Last to commit on every round",
@@ -163,19 +159,41 @@ export function derivePlayerHighlights(p: HighlightPlayer): PlayerHighlights {
 
   let bestKind: BestKind;
   let bestValue: number;
-  if (streak >= 3) { bestKind = "streak"; bestValue = streak; }
-  else if (fast >= 2) { bestKind = "fast"; bestValue = fast; }
-  else if (correct >= 2) { bestKind = "correct"; bestValue = correct; }
-  else if (score > 0) { bestKind = "score"; bestValue = score; }
-  else { bestKind = "showed_up"; bestValue = 0; }
+  if (streak >= 3) {
+    bestKind = "streak";
+    bestValue = streak;
+  } else if (fast >= 2) {
+    bestKind = "fast";
+    bestValue = fast;
+  } else if (correct >= 2) {
+    bestKind = "correct";
+    bestValue = correct;
+  } else if (score > 0) {
+    bestKind = "score";
+    bestValue = score;
+  } else {
+    bestKind = "showed_up";
+    bestValue = 0;
+  }
 
   let worstKind: WorstKind;
   let worstValue: number;
-  if (wrong >= 2) { worstKind = "wrong"; worstValue = wrong; }
-  else if (score === 0) { worstKind = "zero"; worstValue = 0; }
-  else if (fast === 0) { worstKind = "no_fast"; worstValue = 0; }
-  else if (streak < 2) { worstKind = "no_streak"; worstValue = 0; }
-  else { worstKind = "low"; worstValue = score; }
+  if (wrong >= 2) {
+    worstKind = "wrong";
+    worstValue = wrong;
+  } else if (score === 0) {
+    worstKind = "zero";
+    worstValue = 0;
+  } else if (fast === 0) {
+    worstKind = "no_fast";
+    worstValue = 0;
+  } else if (streak < 2) {
+    worstKind = "no_streak";
+    worstValue = 0;
+  } else {
+    worstKind = "low";
+    worstValue = score;
+  }
 
   const adult = isAdult();
   const bestPool = adult ? BEST_TEMPLATES_ADULT[bestKind] : BEST_TEMPLATES[bestKind];

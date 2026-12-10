@@ -93,10 +93,7 @@ export interface RoundCalloutInput {
  * or null if no announcement is appropriate (e.g. final question — handled
  * by the final_intro path).
  */
-export function getRoundCallout({
-  questionNumber: q,
-  wildcard,
-}: RoundCalloutInput): string | null {
+export function getRoundCallout({ questionNumber: q, wildcard }: RoundCalloutInput): string | null {
   if (q <= 0 || q >= 21) return null;
   const qInRound = ((q - 1) % 5) + 1;
   const roundIdx = Math.ceil(q / 5);
@@ -168,4 +165,3 @@ export const ALL_ROUND_CALLOUTS: string[] = (() => {
   out.push(...ALL_CATEGORY_CALLOUTS);
   return out;
 })();
-

@@ -166,15 +166,19 @@ describe("release regressions", () => {
       query(ok({ correct_index: 2 }));
       query(ok([player]));
       database.rpc.mockResolvedValueOnce(result);
-      if (result.error) await expect(scoreFinalRound({ data: host })).rejects.toThrow("write failed");
+      if (result.error)
+        await expect(scoreFinalRound({ data: host })).rejects.toThrow("write failed");
       else await expect(scoreFinalRound({ data: host })).resolves.toEqual({ ok: true });
     }
 
     expect(database.rpc).toHaveBeenCalledTimes(2);
-    expect(database.rpc).toHaveBeenLastCalledWith("settle_endgame", expect.objectContaining({
-      p_started_at: startedAt,
-      p_players: [expect.objectContaining({ id: "player", score: 125 })],
-    }));
+    expect(database.rpc).toHaveBeenLastCalledWith(
+      "settle_endgame",
+      expect.objectContaining({
+        p_started_at: startedAt,
+        p_players: [expect.objectContaining({ id: "player", score: 125 })],
+      }),
+    );
   });
 
   it("reports a final timer database error", async () => {
@@ -186,11 +190,16 @@ describe("release regressions", () => {
   it("redeems a custom pack and creates the room through one operation", async () => {
     query(ok({ id: "pack", title: "Party", is_active: true, single_use: true }));
     database.rpc.mockResolvedValueOnce(ok({ id: "custom-room", room_code: "PART" }));
-    await expect(createRoom({ data: { hostSessionId, customPackCode: "PARTY" } }))
-      .resolves.toMatchObject({ id: "custom-room", customPack: { title: "Party" } });
+    await expect(
+      createRoom({ data: { hostSessionId, customPackCode: "PARTY" } }),
+    ).resolves.toMatchObject({ id: "custom-room", customPack: { title: "Party" } });
     expect(database.from).toHaveBeenCalledTimes(1);
-    expect(database.rpc).toHaveBeenCalledWith("create_custom_game_room", expect.objectContaining({
-      p_pack_id: "pack", p_host_key: expect.stringMatching(/^[a-f0-9]{64}$/),
-    }));
+    expect(database.rpc).toHaveBeenCalledWith(
+      "create_custom_game_room",
+      expect.objectContaining({
+        p_pack_id: "pack",
+        p_host_key: expect.stringMatching(/^[a-f0-9]{64}$/),
+      }),
+    );
   });
 });

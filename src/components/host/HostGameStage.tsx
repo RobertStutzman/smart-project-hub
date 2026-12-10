@@ -34,16 +34,18 @@ import { CreditsStage } from "./CreditsStage";
 import { pickLine, pickPersonaLine, speakPersona } from "@/lib/host-persona";
 import { playVoiceUrl, speakAsElf } from "@/lib/elf-voice";
 import { pickExplainer, type Wildcard } from "@/lib/wildcards";
-import {
-  pickAsymExplainer,
-  ASYM_LABELS,
-  ASYM_TAGLINES,
-  type AsymFormat,
-} from "@/lib/asymmetry";
+import { pickAsymExplainer, ASYM_LABELS, ASYM_TAGLINES, type AsymFormat } from "@/lib/asymmetry";
 
 import { speakAboutPlayer, setLiveRoomId, resetLiveCap } from "@/lib/persona-live";
 import { useHabitWatcher } from "@/lib/habit-watcher";
-import { play, playEvent, playRandomDrop, startMusic, stopMusic, duckMusic } from "@/lib/sound-engine";
+import {
+  play,
+  playEvent,
+  playRandomDrop,
+  startMusic,
+  stopMusic,
+  duckMusic,
+} from "@/lib/sound-engine";
 import { playFunnySoundById, preloadFunnyBank } from "@/lib/funny-sounds";
 import { FinalWagerStage, FinalRevealStage } from "./FinalStages";
 import { WinnerSpotlight } from "./WinnerSpotlight";
@@ -84,13 +86,14 @@ type RoomState = {
   asym_prompt: string | null;
   asym_slot_index: number | null;
   asym_source_session_id: string | null;
-  asym_submissions: Record<string, { text?: string; choice?: "agree" | "disagree"; statements?: string[]; lieIndex?: number }> | null;
+  asym_submissions: Record<
+    string,
+    { text?: string; choice?: "agree" | "disagree"; statements?: string[]; lieIndex?: number }
+  > | null;
   asym_votes: Record<string, string | number> | null;
   asym_phase_ends_at: string | null;
   glitch_active_until: string | null;
 };
-
-
 
 export type WrongPick = {
   questionId: string;
@@ -208,7 +211,6 @@ export function HostGameStage({ room }: Props) {
     })();
   }, [players]);
 
-
   const nextQuestionFn = useServerFn(nextQuestion);
   const finishAsymIntroFn = useServerFn(finishAsymIntro);
   const startAsymRoundFn = useServerFn(startAsymRound);
@@ -252,7 +254,6 @@ export function HostGameStage({ room }: Props) {
     };
   }, [room.id]);
 
-
   // Fetch room + players, subscribe to realtime
   useEffect(() => {
     let cancelled = false;
@@ -265,7 +266,9 @@ export function HostGameStage({ room }: Props) {
         .eq("id", room.id)
         .maybeSingle();
       if (!cancelled && r) setState(r as RoomState);
-      const ps = await readHostGamePlayers({ data: { roomId: room.id, hostSessionId: room.hostSessionId } });
+      const ps = await readHostGamePlayers({
+        data: { roomId: room.id, hostSessionId: room.hostSessionId },
+      });
       if (!cancelled && ps) {
         // Mark pre-existing players as already-announced so the host page
         // doesn't honk for every player on a refresh / mid-game open.
@@ -276,7 +279,9 @@ export function HostGameStage({ room }: Props) {
         setPlayers(ps as Player[]);
       }
     };
-    const refresh = () => { void load().catch(() => {}); };
+    const refresh = () => {
+      void load().catch(() => {});
+    };
     refresh();
 
     const channel = supabase
@@ -293,7 +298,9 @@ export function HostGameStage({ room }: Props) {
         { event: "*", schema: "public", table: "players", filter: `room_id=eq.${room.id}` },
         refresh,
       )
-      .subscribe((status) => { if (status === "SUBSCRIBED") refresh(); });
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") refresh();
+      });
 
     // 250ms is enough granularity for timer/drop orchestration and avoids
     // re-rendering this large component 10x/sec.
@@ -393,8 +400,6 @@ export function HostGameStage({ room }: Props) {
     };
   }, [state?.current_question_id, state?.current_question_tts_url, state?.phase, state?.wildcard]);
 
-
-
   // Stop any lingering question read when leaving question phases
   useEffect(() => {
     return () => {
@@ -487,8 +492,6 @@ export function HostGameStage({ room }: Props) {
     };
   }, []);
 
-
-
   // Orchestrator: schedule drops and end based on elapsed
   useEffect(() => {
     if (!state || state.phase !== "question" || !state.question_started_at) return;
@@ -498,7 +501,11 @@ export function HostGameStage({ room }: Props) {
     const remainingS = Math.max(0, durationMs / 1000 - elapsedS);
 
     // tick sfx in last 5s
-    if (remainingS <= 5 && remainingS > 0 && Math.floor(remainingS) !== Math.floor(remainingS + 0.1)) {
+    if (
+      remainingS <= 5 &&
+      remainingS > 0 &&
+      Math.floor(remainingS) !== Math.floor(remainingS + 0.1)
+    ) {
       play("tick");
     }
 
@@ -506,45 +513,46 @@ export function HostGameStage({ room }: Props) {
     // always plays out, regardless of how fast players lock in.
     // Lightning round: no drops — answer right or wrong, no help.
     const skipDrops = state.wildcard === "lightning";
-    if (!skipDrops) DROP_AT_ELAPSED_S.forEach((thresholdElapsed, idx) => {
-      if (elapsedS >= thresholdElapsed && !droppedRef.current.has(idx)) {
-        droppedRef.current.add(idx);
-        dropWrongFn({
-          data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId },
-        })
-          .then((res) => {
-            const droppedIndex = res?.dropped;
-            if (droppedIndex == null) return;
-            // Identify guilty players for this tile.
-            const guilty = players.filter(
-              (p) => !p.is_audience && p.current_answer === droppedIndex,
-            );
-            if (guilty.length === 0) {
-              // No one picked this — play the generic environmental drop.
+    if (!skipDrops)
+      DROP_AT_ELAPSED_S.forEach((thresholdElapsed, idx) => {
+        if (elapsedS >= thresholdElapsed && !droppedRef.current.has(idx)) {
+          droppedRef.current.add(idx);
+          dropWrongFn({
+            data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId },
+          })
+            .then((res) => {
+              const droppedIndex = res?.dropped;
+              if (droppedIndex == null) return;
+              // Identify guilty players for this tile.
+              const guilty = players.filter(
+                (p) => !p.is_audience && p.current_answer === droppedIndex,
+              );
+              if (guilty.length === 0) {
+                // No one picked this — play the generic environmental drop.
+                const sfxId = window.setTimeout(() => playRandomDrop(), DROP_FALL_MS);
+                dropSfxTimersRef.current.push(sfxId);
+                return;
+              }
+              // Each guilty player's signature funny noise IS the drop sound.
+              // Stagger slightly so multiple players overlap into chaotic
+              // comedy instead of one wall of sound. No generic SFX layered
+              // on top — players' assigned sounds stay distinct and stable.
+              guilty.forEach((p, i) => {
+                const tid = window.setTimeout(
+                  () => playFunnySoundById(p.funny_sound_id, p.session_id ?? p.id),
+                  DROP_FALL_MS + i * 120,
+                );
+                dropSfxTimersRef.current.push(tid);
+              });
+            })
+            .catch(() => {
+              // If the server call fails, still play a generic drop so the
+              // moment doesn't go silent.
               const sfxId = window.setTimeout(() => playRandomDrop(), DROP_FALL_MS);
               dropSfxTimersRef.current.push(sfxId);
-              return;
-            }
-            // Each guilty player's signature funny noise IS the drop sound.
-            // Stagger slightly so multiple players overlap into chaotic
-            // comedy instead of one wall of sound. No generic SFX layered
-            // on top — players' assigned sounds stay distinct and stable.
-            guilty.forEach((p, i) => {
-              const tid = window.setTimeout(
-                () => playFunnySoundById(p.funny_sound_id, p.session_id ?? p.id),
-                DROP_FALL_MS + i * 120,
-              );
-              dropSfxTimersRef.current.push(tid);
             });
-          })
-          .catch(() => {
-            // If the server call fails, still play a generic drop so the
-            // moment doesn't go silent.
-            const sfxId = window.setTimeout(() => playRandomDrop(), DROP_FALL_MS);
-            dropSfxTimersRef.current.push(sfxId);
-          });
-      }
-    });
+        }
+      });
 
     // End the question only AFTER all wrong answers have dropped + a hold.
     // No early fast-forward — the elimination IS the show.
@@ -562,9 +570,7 @@ export function HostGameStage({ room }: Props) {
         .then((result) => {
           if (!result.ok && !result.alreadyScored) throw new Error("Scoring did not finish");
           toast.dismiss("game-scoring");
-          const correct = livePlayers.some(
-            (p) => p.current_answer === state.current_correct_index,
-          );
+          const correct = livePlayers.some((p) => p.current_answer === state.current_correct_index);
           playEvent(correct ? "correct" : "wrong");
         })
         .catch(() => {
@@ -577,8 +583,6 @@ export function HostGameStage({ room }: Props) {
 
   // Audio Queue Manager — situational player-habit callouts (P2, deadline = ends_at)
   useHabitWatcher(players, state ?? null);
-
-
 
   // Tense music during question, lobby during lobby
   const ambienceHandedRef = useRef(false);
@@ -662,18 +666,14 @@ export function HostGameStage({ room }: Props) {
     if (state.phase === "question") {
       startMusic("tense", 380);
       void import("@/lib/sound-engine").then((m) => m.stopWagerBed(400));
-    }
-    else if (state.phase === "final_question") {
+    } else if (state.phase === "final_question") {
       // Final question: cinematic orchestral bed (no beepy heartbeat).
       stopMusic();
       void import("@/lib/sound-engine").then((m) => m.playWagerBed(0.38));
-    }
-    else if (state.phase === "reveal" || state.phase === "final_reveal") {
+    } else if (state.phase === "reveal" || state.phase === "final_reveal") {
       stopMusic();
       void import("@/lib/sound-engine").then((m) => m.stopWagerBed(500));
-    }
-    else if (state.phase === "intro")
-      startMusic("lobby", 600);
+    } else if (state.phase === "intro") startMusic("lobby", 600);
     else if (state.phase === "lobby" || state.phase === "leaderboard") {
       // Lobby plays the trivia bed under the crowd ambience.
       startMusic("lobby", 600);
@@ -690,18 +690,14 @@ export function HostGameStage({ room }: Props) {
       // CreditsStage starts its own playCreditsMusic(0.22); don't fight it.
     } else stopMusic();
 
-
-
     // Pause ember particles during active question phases — the screen is
     // already busy with tile animations + timer, and particles aren't visible
     // anyway. Frees up paint budget on low-end phones.
-    const heavyPhase =
-      state.phase === "question" || state.phase === "final_question";
+    const heavyPhase = state.phase === "question" || state.phase === "final_question";
     void import("@/components/ThemeParticles").then(({ setThemeParticlesEnabled }) =>
       setThemeParticlesEnabled(!heavyPhase),
     );
   }, [state?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
-
 
   // Round intro sting + voice — only when transitioning INTO question phase
   // from a non-question phase. The pre-baked "round_intro" voice clip
@@ -744,11 +740,8 @@ export function HostGameStage({ room }: Props) {
           .then(({ speakAsElf }) => speakAsElf(text, { preset: "hype" }))
           .finally(() => duckMusic(false));
       }
-
-
     }
   }, [state?.phase, state?.round_number, state?.current_question_id]);
-
 
   // Phase-driven event stings
   const lastPhaseStingRef = useRef<string>("");
@@ -761,12 +754,14 @@ export function HostGameStage({ room }: Props) {
     else if (state.phase === "final_intro") {
       playEvent("final");
       // FinalIntroStage owns the per-place announcer beats; just play the sting.
-    }
-    else if (state.phase === "ended") {
+    } else if (state.phase === "ended") {
       playEvent("victory");
       const t1 = window.setTimeout(() => play("whoosh"), 1800);
       const t2 = window.setTimeout(() => playEvent("victory"), 3500);
-      return () => { window.clearTimeout(t1); window.clearTimeout(t2); };
+      return () => {
+        window.clearTimeout(t1);
+        window.clearTimeout(t2);
+      };
     }
   }, [state?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -792,7 +787,16 @@ export function HostGameStage({ room }: Props) {
       }
     }, 4500);
     return () => window.clearTimeout(id);
-  }, [state?.id, state?.phase, state?.round_number, recapDoneForRound, nextQuestionFn, startFinalRoundFn, room.roomCode, room.hostSessionId]);
+  }, [
+    state?.id,
+    state?.phase,
+    state?.round_number,
+    recapDoneForRound,
+    nextQuestionFn,
+    startFinalRoundFn,
+    room.roomCode,
+    room.hostSessionId,
+  ]);
 
   // Persona reactions on reveal — keyed off question id so a new line fires
   // every reveal (the phase-sting ref above only fires on phase transitions).
@@ -854,7 +858,6 @@ export function HostGameStage({ room }: Props) {
       });
     }
     return () => window.clearTimeout(id);
-
   }, [state?.phase, state?.current_question_id, state?.current_correct_index, players]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Capture wrong picks per question so CreditsStage can show the
@@ -897,15 +900,23 @@ export function HostGameStage({ room }: Props) {
     ];
   }, [state?.phase, state?.current_question_id, state?.current_correct_index, players]); // eslint-disable-line react-hooks/exhaustive-deps
 
-
   // ── Per-round name rotation so we don't just shout the fastest finger every Q
-  const SLOTS = ["first_blood", "last_to_lock", "first_blood", "random_jab", "last_to_lock"] as const;
+  const SLOTS = [
+    "first_blood",
+    "last_to_lock",
+    "first_blood",
+    "random_jab",
+    "last_to_lock",
+  ] as const;
   type Slot = (typeof SLOTS)[number];
-  const rotationSlot = (q: number): Slot => SLOTS[((q - 1) % 5 + 5) % 5];
+  const rotationSlot = (q: number): Slot => SLOTS[(((q - 1) % 5) + 5) % 5];
 
   // Tracks which sessions already got a personalized line this round (clears
   // each new round) and all-game (preference signal for random_jab).
-  const mentionedThisRoundRef = useRef<{ round: number; ids: Set<string> }>({ round: 0, ids: new Set() });
+  const mentionedThisRoundRef = useRef<{ round: number; ids: Set<string> }>({
+    round: 0,
+    ids: new Set(),
+  });
   const mentionedThisGameRef = useRef<Set<string>>(new Set());
   const markMentioned = (sessionId: string, q: number) => {
     const roundIdx = Math.ceil(Math.max(1, q) / 5);
@@ -927,7 +938,9 @@ export function HostGameStage({ room }: Props) {
     if (firstBloodFiredRef.current === qid) return;
     if (rotationSlot(q) !== "first_blood") return;
     const firstCorrect = players
-      .filter((p) => !p.is_audience && p.current_answer === correctIdx && p.current_answer_locked_at)
+      .filter(
+        (p) => !p.is_audience && p.current_answer === correctIdx && p.current_answer_locked_at,
+      )
       .sort((a, b) => {
         const ta = new Date(a.current_answer_locked_at!).getTime();
         const tb = new Date(b.current_answer_locked_at!).getTime();
@@ -937,7 +950,13 @@ export function HostGameStage({ room }: Props) {
     firstBloodFiredRef.current = qid;
     markMentioned(firstCorrect.session_id, q);
     void speakAboutPlayer({ nickname: firstCorrect.nickname, moment: "first_blood" });
-  }, [state?.phase, state?.current_question_id, state?.current_correct_index, state?.round_number, players]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [
+    state?.phase,
+    state?.current_question_id,
+    state?.current_correct_index,
+    state?.round_number,
+    players,
+  ]);
 
   // Reveal-time personalized callouts: elimination (priority), last_to_lock, random_jab.
   // Fires AFTER the reveal-reaction line so they sequence cleanly through the shared voice queue.
@@ -962,7 +981,11 @@ export function HostGameStage({ room }: Props) {
       )
       .sort((a, b) => (b.streak_count ?? 0) - (a.streak_count ?? 0))[0];
 
-    let pick: { nickname: string; sessionId: string; moment: "elimination" | "last_to_lock" | "random_jab" } | null = null;
+    let pick: {
+      nickname: string;
+      sessionId: string;
+      moment: "elimination" | "last_to_lock" | "random_jab";
+    } | null = null;
 
     if (brokenStreaker) {
       pick = {
@@ -986,9 +1009,8 @@ export function HostGameStage({ room }: Props) {
       const game = mentionedThisGameRef.current;
       const roundSet = mentionedThisRoundRef.current.ids;
       const candidates = live.filter((p) => !game.has(p.session_id));
-      const pool = candidates.length > 0
-        ? candidates
-        : live.filter((p) => !roundSet.has(p.session_id));
+      const pool =
+        candidates.length > 0 ? candidates : live.filter((p) => !roundSet.has(p.session_id));
       const finalPool = pool.length > 0 ? pool : live;
       const seed = (qid.length * 17 + q * 31) >>> 0;
       const chosen = finalPool[seed % finalPool.length];
@@ -1005,9 +1027,13 @@ export function HostGameStage({ room }: Props) {
       void speakAboutPlayer({ nickname: pick!.nickname, moment: pick!.moment });
     }, 1800);
     return () => window.clearTimeout(id);
-  }, [state?.phase, state?.current_question_id, state?.current_correct_index, state?.round_number, players]); // eslint-disable-line react-hooks/exhaustive-deps
-
-
+  }, [
+    state?.phase,
+    state?.current_question_id,
+    state?.current_correct_index,
+    state?.round_number,
+    players,
+  ]);
 
   // Leader-changed: when leaderboard phase opens, compare top scorer to prior round.
   const lastLeaderRef = useRef<string | null>(null);
@@ -1046,19 +1072,20 @@ export function HostGameStage({ room }: Props) {
         // Auto instant-replay graphic on late-game leader swap.
         if (round >= 3) {
           window.setTimeout(() => {
-            triggerReplay({ caption: `New #1 — ${top.nickname}`, dedupe: `leader-replay-${round}` });
+            triggerReplay({
+              caption: `New #1 — ${top.nickname}`,
+              dedupe: `leader-replay-${round}`,
+            });
           }, 600);
         }
       }
     }
     lastLeaderRef.current = top.session_id;
 
-
     // ── Round MVP voice is owned by the RoundRecapReel (synced with beats). ──
     if (round >= 1 && roundRecapFiredForRoundRef.current !== round) {
       roundRecapFiredForRoundRef.current = round;
     }
-
 
     // ── Comeback: player who climbed 3+ ranks and is now top 3 ──
     if (round >= 2 && comebackFiredForRoundRef.current !== round) {
@@ -1092,7 +1119,6 @@ export function HostGameStage({ room }: Props) {
           tone: "violet",
           dedupe: `comeback-${cb.nickname}-${round}`,
         });
-
       }
     }
 
@@ -1128,7 +1154,6 @@ export function HostGameStage({ room }: Props) {
   // FinalIntroStage now owns the top-3 reveal beats; the previous
   // speakAboutPlayer("final_showdown") block was removed to avoid overlap.
 
-
   // ── Winner crowning: fires once on phase → ended ──
   const winnerFiredRef = useRef(false);
   useEffect(() => {
@@ -1145,9 +1170,6 @@ export function HostGameStage({ room }: Props) {
     return () => window.clearTimeout(id);
   }, [state?.phase, players]); // eslint-disable-line react-hooks/exhaustive-deps
 
-
-
-
   // ─── Final round orchestrator ─────────────────────────────────────────
   // Split into two effects: timer-driven phases (no `now` dep, so setTimeouts
   // aren't cancelled 4x/sec by the heartbeat) and poll-driven phases (need
@@ -1163,10 +1185,7 @@ export function HostGameStage({ room }: Props) {
     () => players.filter((p) => !p.is_audience && !!p.final_locked_at).length,
     [players],
   );
-  const livePlayers = useMemo(
-    () => players.filter((p) => !p.is_audience),
-    [players],
-  );
+  const livePlayers = useMemo(() => players.filter((p) => !p.is_audience), [players]);
   const liveCount = livePlayers.length;
   const topScoreTied = useMemo(() => {
     if (phase !== "final_reveal") return false;
@@ -1185,7 +1204,11 @@ export function HostGameStage({ room }: Props) {
       const id = window.setTimeout(() => {
         finalAdvancedRef.current = key;
         setPhaseFn({
-          data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId, phase: "final_wager" },
+          data: {
+            roomCode: room.roomCode,
+            hostSessionId: room.hostSessionId,
+            phase: "final_wager",
+          },
         }).catch(() => {});
       }, 10000);
       return () => window.clearTimeout(id);
@@ -1202,16 +1225,21 @@ export function HostGameStage({ room }: Props) {
         finalAdvancedRef.current = key;
         startFinalQuestionFn({
           data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId },
-        }).then(() => toast.dismiss("game-scoring")).catch(() => {
-          if (cancelled) return;
-          finalAdvancedRef.current = "";
-          toast.error("Could not start the final question. Retrying…", { id: "game-scoring" });
-          timer = window.setTimeout(fire, 2500);
-        });
+        })
+          .then(() => toast.dismiss("game-scoring"))
+          .catch(() => {
+            if (cancelled) return;
+            finalAdvancedRef.current = "";
+            toast.error("Could not start the final question. Retrying…", { id: "game-scoring" });
+            timer = window.setTimeout(fire, 2500);
+          });
       };
       const delay = allLocked ? 1500 : 30000;
       timer = window.setTimeout(fire, delay);
-      return () => { cancelled = true; window.clearTimeout(timer); };
+      return () => {
+        cancelled = true;
+        window.clearTimeout(timer);
+      };
     }
 
     // Reveal → end after the "Did you know?" explanation actually finishes
@@ -1315,7 +1343,19 @@ export function HostGameStage({ room }: Props) {
       }, 20000);
       return () => window.clearTimeout(id);
     }
-  }, [phase, stateId, suddenDeathKey, finalLockedCount, liveCount, topScoreTied, setPhaseFn, startFinalQuestionFn, endGameFn, room.roomCode, room.hostSessionId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [
+    phase,
+    stateId,
+    suddenDeathKey,
+    finalLockedCount,
+    liveCount,
+    topScoreTied,
+    setPhaseFn,
+    startFinalQuestionFn,
+    endGameFn,
+    room.roomCode,
+    room.hostSessionId,
+  ]);
 
   // Effect B — poll-based phase advances. Reads `now` to detect timer expiry.
   useEffect(() => {
@@ -1332,14 +1372,16 @@ export function HostGameStage({ room }: Props) {
         play("whoosh");
         scoreFinalRoundFn({
           data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId },
-        }).then((result) => {
-          if (!result.ok && !result.alreadyScored) throw new Error("Scoring did not finish");
-          toast.dismiss("game-scoring");
-        }).catch(() => {
-          scoringRetryAt.current = Date.now() + 2500;
-          finalAdvancedRef.current = "";
-          toast.error("Could not save final scores. Retrying…", { id: "game-scoring" });
-        });
+        })
+          .then((result) => {
+            if (!result.ok && !result.alreadyScored) throw new Error("Scoring did not finish");
+            toast.dismiss("game-scoring");
+          })
+          .catch(() => {
+            scoringRetryAt.current = Date.now() + 2500;
+            finalAdvancedRef.current = "";
+            toast.error("Could not save final scores. Retrying…", { id: "game-scoring" });
+          });
       }
     }
 
@@ -1350,8 +1392,7 @@ export function HostGameStage({ room }: Props) {
       const remainingMs = state.question_duration_ms - (now - startMs);
       const cohortPlayers = players.filter((p) => cohort.includes(p.session_id));
       const allLocked =
-        cohortPlayers.length > 0 &&
-        cohortPlayers.every((p) => p.current_answer_locked_at !== null);
+        cohortPlayers.length > 0 && cohortPlayers.every((p) => p.current_answer_locked_at !== null);
       if (remainingMs <= 0 || allLocked) {
         const key = `sd-${state.question_started_at}`;
         if (finalAdvancedRef.current === key || now < scoringRetryAt.current) return;
@@ -1359,19 +1400,28 @@ export function HostGameStage({ room }: Props) {
         play("whoosh");
         resolveSuddenDeathFn({
           data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId },
-        }).then((result) => {
-          if (!result.ok && result.reason !== "wrong-phase") throw new Error("Scoring did not finish");
-          toast.dismiss("game-scoring");
-        }).catch(() => {
-          scoringRetryAt.current = Date.now() + 2500;
-          finalAdvancedRef.current = "";
-          toast.error("Could not save the tiebreaker. Retrying…", { id: "game-scoring" });
-        });
+        })
+          .then((result) => {
+            if (!result.ok && result.reason !== "wrong-phase")
+              throw new Error("Scoring did not finish");
+            toast.dismiss("game-scoring");
+          })
+          .catch(() => {
+            scoringRetryAt.current = Date.now() + 2500;
+            finalAdvancedRef.current = "";
+            toast.error("Could not save the tiebreaker. Retrying…", { id: "game-scoring" });
+          });
       }
     }
-  }, [state, now, players, scoreFinalRoundFn, resolveSuddenDeathFn, room.roomCode, room.hostSessionId]);
-
-
+  }, [
+    state,
+    now,
+    players,
+    scoreFinalRoundFn,
+    resolveSuddenDeathFn,
+    room.roomCode,
+    room.hostSessionId,
+  ]);
 
   // Wager lock-in thud — fires when a new player locks
   const lastWagerLockedCountRef = useRef(0);
@@ -1402,8 +1452,6 @@ export function HostGameStage({ room }: Props) {
     }
   }, [state?.phase, state?.question_started_at, state?.question_duration_ms, now]);
 
-
-
   // ── Asymmetry intro: speak explainer once, then start the submit phase ──
   const asymAdvancedRef = useRef<string>("");
   useEffect(() => {
@@ -1414,9 +1462,7 @@ export function HostGameStage({ room }: Props) {
     const line = pickAsymExplainer(state.asym_format as AsymFormat);
     if (line) {
       duckMusic(true);
-      speakAsElf(line, { preset: "hype", interrupt: false }).finally(() =>
-        duckMusic(false),
-      );
+      speakAsElf(line, { preset: "hype", interrupt: false }).finally(() => duckMusic(false));
     }
     const t = window.setTimeout(async () => {
       try {
@@ -1432,7 +1478,9 @@ export function HostGameStage({ room }: Props) {
           await nextQuestionFn({
             data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId },
           });
-        } catch { /* silent */ }
+        } catch {
+          /* silent */
+        }
       }
     }, 8500);
     return () => window.clearTimeout(t);
@@ -1453,9 +1501,7 @@ export function HostGameStage({ room }: Props) {
   useEffect(() => {
     if (!state) return;
     const isAsymTimed =
-      state.phase === "asym_submit" ||
-      state.phase === "asym_vote" ||
-      state.phase === "asym_reveal";
+      state.phase === "asym_submit" || state.phase === "asym_vote" || state.phase === "asym_reveal";
     if (!isAsymTimed || !state.asym_phase_ends_at) return;
     const endsMs = new Date(state.asym_phase_ends_at).getTime();
     if (!Number.isFinite(endsMs)) return;
@@ -1479,17 +1525,10 @@ export function HostGameStage({ room }: Props) {
     room.hostSessionId,
   ]);
 
-
   if (!state) return null;
 
-
-
-  const startMs = state.question_started_at
-    ? new Date(state.question_started_at).getTime()
-    : 0;
-  const readSecondsLeft = state.question_started_at
-    ? Math.max(0, (startMs - now) / 1000)
-    : 0;
+  const startMs = state.question_started_at ? new Date(state.question_started_at).getTime() : 0;
+  const readSecondsLeft = state.question_started_at ? Math.max(0, (startMs - now) / 1000) : 0;
   const remainingS = state.question_started_at
     ? Math.max(0, state.question_duration_ms / 1000 - Math.max(0, (now - startMs) / 1000))
     : state.question_duration_ms / 1000;
@@ -1513,15 +1552,16 @@ export function HostGameStage({ room }: Props) {
             }}
           />
         )}
-        {typeof window !== "undefined" && window.localStorage.getItem("btd-twitch-enabled") === "1" && (
-          <div className="absolute right-4 top-4 z-30 w-72">
-            <TwitchPanel
-              questionKey={state.question_started_at ?? state.current_question_text ?? ""}
-              answers={state.current_answers ?? ["", "", "", ""]}
-              droppedIndexes={state.dropped_indexes ?? []}
-            />
-          </div>
-        )}
+        {typeof window !== "undefined" &&
+          window.localStorage.getItem("btd-twitch-enabled") === "1" && (
+            <div className="absolute right-4 top-4 z-30 w-72">
+              <TwitchPanel
+                questionKey={state.question_started_at ?? state.current_question_text ?? ""}
+                answers={state.current_answers ?? ["", "", "", ""]}
+                droppedIndexes={state.dropped_indexes ?? []}
+              />
+            </div>
+          )}
         <QuestionStage
           questionText={state.current_question_text ?? ""}
           answers={state.current_answers ?? EMPTY_ANSWERS}
@@ -1553,8 +1593,6 @@ export function HostGameStage({ room }: Props) {
             }
           />
         )}
-
-
       </>
     );
   }
@@ -1617,9 +1655,7 @@ export function HostGameStage({ room }: Props) {
     const sourceSid = state.asym_source_session_id;
     const liveSids = live.map((p) => p.session_id);
     const deltas =
-      state.phase === "asym_reveal"
-        ? computeAsymDeltas(fmt, liveSids, sourceSid, subs, votes)
-        : {};
+      state.phase === "asym_reveal" ? computeAsymDeltas(fmt, liveSids, sourceSid, subs, votes) : {};
 
     const common = {
       format: fmt,
@@ -1636,16 +1672,16 @@ export function HostGameStage({ room }: Props) {
     return <AsymRevealStage {...common} scoringDeltas={deltas} />;
   }
 
-
   if (state.phase === "intro") {
-
     return (
       <IntroStage
-        players={players.filter((p) => !p.is_audience).map((p) => ({
-          id: p.id,
-          nickname: p.nickname,
-          avatar_url: p.avatar_url,
-        }))}
+        players={players
+          .filter((p) => !p.is_audience)
+          .map((p) => ({
+            id: p.id,
+            nickname: p.nickname,
+            avatar_url: p.avatar_url,
+          }))}
         onDone={() => {
           nextQuestionFn({
             data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId },
@@ -1672,12 +1708,9 @@ export function HostGameStage({ room }: Props) {
     );
   }
 
-
   if (state.phase === "ended") {
     const resultsUrl =
-      typeof window !== "undefined"
-        ? `${window.location.origin}/results/${room.id}`
-        : "";
+      typeof window !== "undefined" ? `${window.location.origin}/results/${room.id}` : "";
     return (
       <WinnerSpotlight players={players}>
         <div className="flex flex-col items-center gap-4">
@@ -1702,7 +1735,11 @@ export function HostGameStage({ room }: Props) {
             onClick={() => {
               play("whoosh");
               setPhaseFn({
-                data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId, phase: "credits" },
+                data: {
+                  roomCode: room.roomCode,
+                  hostSessionId: room.hostSessionId,
+                  phase: "credits",
+                },
               }).catch(() => {});
             }}
             className="mt-2 rounded-full bg-gradient-to-b from-amber-300 to-amber-500 px-8 py-3 font-display font-bold uppercase tracking-wider text-amber-950 shadow-[0_0_40px_oklch(0.85_0.18_85/0.5)] transition hover:scale-[1.03]"
@@ -1738,7 +1775,6 @@ export function HostGameStage({ room }: Props) {
     );
   }
 
-
   if (state.phase === "final_wager") {
     return <FinalWagerStage players={players} />;
   }
@@ -1764,8 +1800,6 @@ export function HostGameStage({ room }: Props) {
           category={state.current_category}
           questionNumber={null}
         />
-
-
       </div>
     );
   }
@@ -1773,16 +1807,12 @@ export function HostGameStage({ room }: Props) {
   if (state.phase === "final_reveal") {
     const correctIdx = state.current_correct_index;
     const correctText =
-      correctIdx !== null && state.current_answers
-        ? state.current_answers[correctIdx]
-        : "—";
+      correctIdx !== null && state.current_answers ? state.current_answers[correctIdx] : "—";
     // Leader BEFORE the reveal applied = top by (score - current_round_score)
     const prevRanked = [...players]
       .filter((p) => !p.is_audience)
       .sort(
-        (a, b) =>
-          (b.score - (b.current_round_score ?? 0)) -
-          (a.score - (a.current_round_score ?? 0)),
+        (a, b) => b.score - (b.current_round_score ?? 0) - (a.score - (a.current_round_score ?? 0)),
       );
     const prevLeaderId = prevRanked[0]?.id ?? null;
     const revealKey = `${state.id}-${state.current_question_id ?? "x"}`;
@@ -1851,9 +1881,6 @@ export function HostGameStage({ room }: Props) {
       </div>
     );
   }
-
-
-
 
   if (state.phase === "leaderboard") {
     const completedQuestionNumber = state.round_number ?? 0;
@@ -2107,5 +2134,14 @@ export function useRevealAutoAdvance(
         pollId = null;
       }
     };
-  }, [phase, roundNumber, roomCode, hostSessionId, currentQuestionId, hasExplanation, setPhaseFn, nextQuestionFn]);
+  }, [
+    phase,
+    roundNumber,
+    roomCode,
+    hostSessionId,
+    currentQuestionId,
+    hasExplanation,
+    setPhaseFn,
+    nextQuestionFn,
+  ]);
 }

@@ -66,10 +66,7 @@ function Metric({
         </span>
       </div>
       <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-        <div
-          className={`h-full ${meta.bar} transition-all`}
-          style={{ width: `${pct}%` }}
-        />
+        <div className={`h-full ${meta.bar} transition-all`} style={{ width: `${pct}%` }} />
       </div>
     </div>
   );

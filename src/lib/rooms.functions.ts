@@ -21,7 +21,6 @@ async function assignFunnySoundId(roomId: string): Promise<string> {
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
-
 const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I/O for legibility
 
 function generateRoomCode() {
@@ -51,20 +50,19 @@ export const createRoom = createServerFn({ method: "POST" })
         .select("id, category_tag, title, is_active, single_use, used_at, expires_at")
         .eq("pack_code", code)
         .maybeSingle();
-      const pp = p as
-        | {
-            id: string;
-            category_tag: string;
-            title: string;
-            is_active: boolean;
-            single_use: boolean;
-            used_at: string | null;
-            expires_at: string | null;
-          }
-        | null;
+      const pp = p as {
+        id: string;
+        category_tag: string;
+        title: string;
+        is_active: boolean;
+        single_use: boolean;
+        used_at: string | null;
+        expires_at: string | null;
+      } | null;
       if (!pp) throw new Error("Custom code not found");
       if (!pp.is_active) throw new Error("This custom code is not active.");
-      if (pp.expires_at && new Date(pp.expires_at) < new Date()) throw new Error("This custom code has expired.");
+      if (pp.expires_at && new Date(pp.expires_at) < new Date())
+        throw new Error("This custom code has expired.");
       if (pp.single_use && pp.used_at) throw new Error("This custom code has already been used.");
       customPack = { id: pp.id, category_tag: pp.category_tag, title: pp.title };
     }
@@ -94,11 +92,15 @@ export const createRoom = createServerFn({ method: "POST" })
       const hostKey = hostSessionKey(data.hostSessionId);
       const { data: created, error } = customPack
         ? await supabaseAdmin.rpc("create_custom_game_room", {
-            p_pack_id: customPack.id, p_code: code, p_host_key: hostKey,
+            p_pack_id: customPack.id,
+            p_code: code,
+            p_host_key: hostKey,
           })
-        : await supabaseAdmin.from("rooms")
+        : await supabaseAdmin
+            .from("rooms")
             .insert({ room_code: code, host_session_id: hostKey, status: "lobby" })
-            .select("id, room_code").single();
+            .select("id, room_code")
+            .single();
       const row = created as { id: string; room_code: string } | null;
       if (!error && row) {
         return {
@@ -118,7 +120,10 @@ export const createRoom = createServerFn({ method: "POST" })
 export const joinRoom = createServerFn({ method: "POST" })
   .inputValidator(
     z.object({
-      roomCode: z.string().length(4).regex(/^[A-Z]+$/),
+      roomCode: z
+        .string()
+        .length(4)
+        .regex(/^[A-Z]+$/),
       nickname: z.string().trim().min(1).max(20),
       sessionId: z.string().min(8).max(128),
     }).parse,
@@ -144,15 +149,18 @@ export const joinRoom = createServerFn({ method: "POST" })
 
     if (existing) {
       // Reconnect: refresh nickname + heartbeat; backfill funny sound if missing.
-      const funnySoundId = existing.funny_sound_id ?? await assignFunnySoundId(room.id);
+      const funnySoundId = existing.funny_sound_id ?? (await assignFunnySoundId(room.id));
       const { error: reconnectError } = await supabaseAdmin
         .from("players")
-        .update({ nickname: data.nickname, last_seen_at: new Date().toISOString(), funny_sound_id: funnySoundId })
+        .update({
+          nickname: data.nickname,
+          last_seen_at: new Date().toISOString(),
+          funny_sound_id: funnySoundId,
+        })
         .eq("id", existing.id);
       if (reconnectError) throw new Error("Could not reconnect to the game. Try again.");
       return { roomId: room.id, playerId: existing.id, resumed: true, funnySoundId };
     }
-
 
     if (!room.allow_late_joiners && room.status !== "lobby") {
       throw new Error("This room is no longer accepting new players.");
@@ -173,8 +181,12 @@ export const joinRoom = createServerFn({ method: "POST" })
         .eq("room_id", room.id)
         .eq("is_audience", false);
       if (teamReadError) throw new Error("Could not assign a team. Try again.");
-      const red = (existingPlayers ?? []).filter((p) => (p as { team?: string }).team === "red").length;
-      const blue = (existingPlayers ?? []).filter((p) => (p as { team?: string }).team === "blue").length;
+      const red = (existingPlayers ?? []).filter(
+        (p) => (p as { team?: string }).team === "red",
+      ).length;
+      const blue = (existingPlayers ?? []).filter(
+        (p) => (p as { team?: string }).team === "blue",
+      ).length;
       team = red <= blue ? "red" : "blue";
     }
 
@@ -193,7 +205,6 @@ export const joinRoom = createServerFn({ method: "POST" })
       .single();
     if (playerErr) throw new Error(playerErr.message);
     return { roomId: room.id, playerId: player.id, resumed: false, funnySoundId };
-
   });
 
 export const toggleTeamMode = createServerFn({ method: "POST" })
@@ -213,10 +224,7 @@ export const toggleTeamMode = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!room) throw new Error("Room not found");
 
-    await supabaseAdmin
-      .from("rooms")
-      .update({ team_mode: data.enabled })
-      .eq("id", room.id);
+    await supabaseAdmin.from("rooms").update({ team_mode: data.enabled }).eq("id", room.id);
 
     if (data.enabled) {
       // Auto-assign existing non-audience players alternating red/blue.
@@ -238,14 +246,10 @@ export const toggleTeamMode = createServerFn({ method: "POST" })
         await supabaseAdmin.from("players").update({ team: "blue" }).in("id", blueIds);
       }
     } else {
-      await supabaseAdmin
-        .from("players")
-        .update({ team: null })
-        .eq("room_id", room.id);
+      await supabaseAdmin.from("players").update({ team: null }).eq("room_id", room.id);
     }
     return { ok: true };
   });
-
 
 /**
  * Authoritative team standings for a room. The results screen computes these
@@ -528,25 +532,38 @@ export const setRoomContentRating = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-
-
 export const readPlayerGameState = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ roomId: z.string().uuid(), sessionId: z.string().min(8).max(128) }).parse)
+  .inputValidator(
+    z.object({ roomId: z.string().uuid(), sessionId: z.string().min(8).max(128) }).parse,
+  )
   .handler(async ({ data }) => {
-    const { data: player, error } = await supabaseAdmin.from("players").select("*")
-      .eq("room_id", data.roomId).eq("session_id", playerSessionKey(data.sessionId)).maybeSingle();
+    const { data: player, error } = await supabaseAdmin
+      .from("players")
+      .select("*")
+      .eq("room_id", data.roomId)
+      .eq("session_id", playerSessionKey(data.sessionId))
+      .maybeSingle();
     if (error) throw new Error("Could not load your player state.");
     return player;
   });
 
 export const readHostGamePlayers = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ roomId: z.string().uuid(), hostSessionId: z.string().min(8).max(128) }).parse)
+  .inputValidator(
+    z.object({ roomId: z.string().uuid(), hostSessionId: z.string().min(8).max(128) }).parse,
+  )
   .handler(async ({ data }) => {
-    const { data: room, error: roomError } = await supabaseAdmin.from("rooms").select("id")
-      .eq("id", data.roomId).eq("host_session_id", hostSessionKey(data.hostSessionId)).maybeSingle();
+    const { data: room, error: roomError } = await supabaseAdmin
+      .from("rooms")
+      .select("id")
+      .eq("id", data.roomId)
+      .eq("host_session_id", hostSessionKey(data.hostSessionId))
+      .maybeSingle();
     if (roomError || !room) throw new Error("Could not verify the host session.");
-    const { data: players, error } = await supabaseAdmin.from("players").select("*")
-      .eq("room_id", room.id).order("created_at", { ascending: true });
+    const { data: players, error } = await supabaseAdmin
+      .from("players")
+      .select("*")
+      .eq("room_id", room.id)
+      .order("created_at", { ascending: true });
     if (error) throw new Error("Could not load the players.");
     return players;
   });

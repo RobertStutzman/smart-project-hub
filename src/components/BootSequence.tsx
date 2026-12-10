@@ -4,7 +4,6 @@ import { play, playBootMusic, stopBootMusic } from "@/lib/sound-engine";
 import { speakAsElf, cancelElfSpeech } from "@/lib/elf-voice";
 import crowdClap from "@/assets/audio/audience/crowd_clap.mp3.asset.json";
 
-
 /**
  * Jackbox-style boot sequence — plays once when the app first loads.
  *
@@ -27,7 +26,6 @@ const SOFT_EASE = [0.22, 1, 0.36, 1] as const;
 // Time (ms after audio start) when "Beat. The. Drop." word lands in the
 // single-line trailer VO. SplashStage syncs the logo punch to this.
 const DROP_BEAT_MS = 6800;
-
 
 function isStandaloneLaunch(): boolean {
   if (typeof window === "undefined") return false;
@@ -60,7 +58,11 @@ function playCrowdCheer() {
         a.volume = Math.max(0, startVol * (1 - i / steps));
         if (i >= steps) {
           window.clearInterval(id);
-          try { a.pause(); } catch { /* noop */ }
+          try {
+            a.pause();
+          } catch {
+            /* noop */
+          }
         }
       }, 40);
     }, 1400);
@@ -75,10 +77,11 @@ function startBootIntroAudio() {
   playBootMusic(0.78);
   bootAudioStartedAt = Date.now();
   window.setTimeout(() => {
-    void speakAsElf(
-      "In a world… of bad answers… and faster fingers… Beat. The. Drop.",
-      { preset: "calm", interrupt: true, volume: 1.0 },
-    );
+    void speakAsElf("In a world… of bad answers… and faster fingers… Beat. The. Drop.", {
+      preset: "calm",
+      interrupt: true,
+      volume: 1.0,
+    });
   }, 1000);
   // Crowd cheer just before the "Drop." word lands.
   window.setTimeout(() => {
@@ -86,15 +89,9 @@ function startBootIntroAudio() {
   }, DROP_BEAT_MS - 200);
 }
 
-
-
-
-
 export function BootSequence({ onComplete }: Props) {
   // When launched from an installed PWA / TWA, skip the tap-to-begin gate.
-  const [stage, setStage] = useState<Stage>(() =>
-    isStandaloneLaunch() ? "splash" : "gate",
-  );
+  const [stage, setStage] = useState<Stage>(() => (isStandaloneLaunch() ? "splash" : "gate"));
   const [dismissing, setDismissing] = useState(false);
   const [gatePressed, setGatePressed] = useState(false);
   const completedRef = useRef(false);
@@ -112,8 +109,6 @@ export function BootSequence({ onComplete }: Props) {
       cancelElfSpeech();
     }
   }, [dismissing]);
-
-
 
   // Advance through stages on a timer.
   useEffect(() => {
@@ -181,7 +176,6 @@ export function BootSequence({ onComplete }: Props) {
     setDismissing(true);
     window.setTimeout(onComplete, 600);
   }
-
 
   return (
     <AnimatePresence>
@@ -345,9 +339,7 @@ function SplashStage() {
         }}
         className="relative font-display text-[clamp(3rem,11svh,8rem)] font-black leading-[0.95] tracking-tight"
         style={{
-          filter: punched
-            ? "drop-shadow(0 0 60px oklch(0.92 0.20 80 / 0.9))"
-            : undefined,
+          filter: punched ? "drop-shadow(0 0 60px oklch(0.92 0.20 80 / 0.9))" : undefined,
         }}
       >
         <span className="text-white drop-shadow-[0_4px_40px_rgba(0,0,0,0.7)]">Beat the </span>
@@ -374,8 +366,6 @@ function SplashStage() {
     </motion.div>
   );
 }
-
-
 
 function CreditsStage() {
   return (
@@ -433,4 +423,3 @@ export function shouldShowBoot(): boolean {
   if (url.searchParams.get("nosplash") === "1") return false;
   return true;
 }
-

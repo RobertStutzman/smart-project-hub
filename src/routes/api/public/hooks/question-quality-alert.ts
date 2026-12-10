@@ -17,9 +17,7 @@ export const Route = createFileRoute("/api/public/hooks/question-quality-alert")
 
         const { data, error } = await supabaseAdmin
           .from("questions")
-          .select(
-            "id, category, question_text, correct_answer, times_answered, times_correct",
-          )
+          .select("id, category, question_text, correct_answer, times_answered, times_correct")
           .gte("times_answered", 10);
         if (error) {
           return new Response(JSON.stringify({ error: error.message }), { status: 500 });

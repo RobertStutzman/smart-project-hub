@@ -31,8 +31,8 @@ function CustomLanding() {
             Custom Trivia, Built For Your Party
           </h1>
           <p className="mt-6 text-lg text-white/70 sm:text-xl">
-            Wedding? Bachelorette? Birthday roast? Send us the dirt on the guest of honor — we
-            turn it into a 20-question multiple-choice game your friends play on their phones.
+            Wedding? Bachelorette? Birthday roast? Send us the dirt on the guest of honor — we turn
+            it into a 20-question multiple-choice game your friends play on their phones.
           </p>
           <div className="mt-8 flex justify-center gap-3">
             <Link
@@ -53,9 +53,21 @@ function CustomLanding() {
 
         <section className="mt-20 grid gap-6 sm:grid-cols-3">
           {[
-            { n: "1", t: "Tell us about them", d: "Fill out a form: childhood, exes, inside jokes, anything embarrassing." },
-            { n: "2", t: "We write the questions", d: "You'll get your unique code in 24-48 hours, AI-drafted and human-edited." },
-            { n: "3", t: "Play on game night", d: "Open the app, enter your code, play on any phone or laptop. No app install." },
+            {
+              n: "1",
+              t: "Tell us about them",
+              d: "Fill out a form: childhood, exes, inside jokes, anything embarrassing.",
+            },
+            {
+              n: "2",
+              t: "We write the questions",
+              d: "You'll get your unique code in 24-48 hours, AI-drafted and human-edited.",
+            },
+            {
+              n: "3",
+              t: "Play on game night",
+              d: "Open the app, enter your code, play on any phone or laptop. No app install.",
+            },
           ].map((s) => (
             <div key={s.n} className="rounded-2xl border border-white/10 bg-white/5 p-6">
               <div className="text-3xl font-black text-amber-300">{s.n}</div>
@@ -68,10 +80,18 @@ function CustomLanding() {
         <section className="mt-20 rounded-2xl border border-white/10 bg-white/5 p-8">
           <h2 className="text-2xl font-black">Pick your vibe</h2>
           <ul className="mt-4 space-y-3 text-white/80">
-            <li><strong className="text-amber-200">Clean.</strong> Family-friendly. Grandma is fine.</li>
-            <li><strong className="text-amber-200">Medium.</strong> Light teasing, nothing X-rated.</li>
-            <li><strong className="text-amber-200">Spicy.</strong> Cheeky innuendo welcome.</li>
-            <li><strong className="text-amber-200">Roast.</strong> Bold and savage — still not mean.</li>
+            <li>
+              <strong className="text-amber-200">Clean.</strong> Family-friendly. Grandma is fine.
+            </li>
+            <li>
+              <strong className="text-amber-200">Medium.</strong> Light teasing, nothing X-rated.
+            </li>
+            <li>
+              <strong className="text-amber-200">Spicy.</strong> Cheeky innuendo welcome.
+            </li>
+            <li>
+              <strong className="text-amber-200">Roast.</strong> Bold and savage — still not mean.
+            </li>
           </ul>
         </section>
 

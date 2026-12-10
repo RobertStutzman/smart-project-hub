@@ -1,13 +1,7 @@
 // Credit-reel "award" roasts. Each line uses {name} as a placeholder.
 // Tone matches the host: short, biting, then move on.
 
-export type AwardKey =
-  | "champion"
-  | "brain"
-  | "fastest"
-  | "streak"
-  | "wrong"
-  | "spoon";
+export type AwardKey = "champion" | "brain" | "fastest" | "streak" | "wrong" | "spoon";
 
 const POOLS: Record<AwardKey, string[]> = {
   champion: [

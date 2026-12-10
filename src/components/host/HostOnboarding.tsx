@@ -85,9 +85,7 @@ export function HostOnboarding() {
                 <h2 className="mt-4 font-display text-3xl font-black leading-tight">
                   {STEPS[step].title}
                 </h2>
-                <p className="mt-3 text-base leading-relaxed text-white/75">
-                  {STEPS[step].body}
-                </p>
+                <p className="mt-3 text-base leading-relaxed text-white/75">{STEPS[step].body}</p>
               </motion.div>
             </AnimatePresence>
 

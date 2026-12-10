@@ -8,13 +8,23 @@ export const Route = createFileRoute("/custom/order")({
   head: () => ({
     meta: [
       { title: "Order a Custom Trivia Pack — Drop Trivia" },
-      { name: "description", content: "Submit your details and we'll build a private trivia game for your party." },
+      {
+        name: "description",
+        content: "Submit your details and we'll build a private trivia game for your party.",
+      },
     ],
   }),
   component: OrderForm,
 });
 
-type EventType = "wedding" | "bachelorette" | "bachelor" | "birthday" | "roast" | "anniversary" | "other";
+type EventType =
+  | "wedding"
+  | "bachelorette"
+  | "bachelor"
+  | "birthday"
+  | "roast"
+  | "anniversary"
+  | "other";
 type Tone = "clean" | "medium" | "spicy" | "roast";
 
 function OrderForm() {
@@ -78,10 +88,14 @@ function OrderForm() {
           <div className="text-6xl">🎉</div>
           <h1 className="mt-6 text-4xl font-black">Order received!</h1>
           <p className="mt-4 text-white/70">
-            We&apos;ll review your request and contact you at <strong>{customerEmail}</strong> about pricing and delivery.
+            We&apos;ll review your request and contact you at <strong>{customerEmail}</strong> about
+            pricing and delivery.
           </p>
           <p className="mt-2 text-xs text-white/40">Order ID: {orderId}</p>
-          <Link to="/" className="mt-8 inline-block rounded-full border border-white/20 px-6 py-2 text-sm font-bold text-white/80 hover:bg-white/10">
+          <Link
+            to="/"
+            className="mt-8 inline-block rounded-full border border-white/20 px-6 py-2 text-sm font-bold text-white/80 hover:bg-white/10"
+          >
             Back to home
           </Link>
         </div>
@@ -92,16 +106,26 @@ function OrderForm() {
   return (
     <main className="min-h-screen bg-gradient-to-b from-slate-950 via-slate-900 to-black text-white">
       <div className="mx-auto max-w-2xl px-6 py-12">
-        <Link to="/custom" className="text-xs text-white/50 hover:text-white">← Back</Link>
+        <Link to="/custom" className="text-xs text-white/50 hover:text-white">
+          ← Back
+        </Link>
         <h1 className="mt-4 text-4xl font-black">Order a Custom Pack</h1>
-        <p className="mt-2 text-white/60">All fields are optional except your contact info and the guest of honor.</p>
+        <p className="mt-2 text-white/60">
+          All fields are optional except your contact info and the guest of honor.
+        </p>
 
         <form onSubmit={onSubmit} className="mt-8 space-y-6">
           <Field label="Your name *">
             <Input value={customerName} onChange={setName} required maxLength={120} />
           </Field>
           <Field label="Your email *">
-            <Input type="email" value={customerEmail} onChange={setEmail} required maxLength={255} />
+            <Input
+              type="email"
+              value={customerEmail}
+              onChange={setEmail}
+              required
+              maxLength={255}
+            />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Event type *">
@@ -124,7 +148,13 @@ function OrderForm() {
             </Field>
           </div>
           <Field label="Guest of honor name(s) *">
-            <Input value={honoreeNames} onChange={setHonoree} required maxLength={200} placeholder="e.g. Sarah & Mike" />
+            <Input
+              value={honoreeNames}
+              onChange={setHonoree}
+              required
+              maxLength={200}
+              placeholder="e.g. Sarah & Mike"
+            />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Number of questions">
@@ -154,7 +184,9 @@ function OrderForm() {
 
           <div className="mt-8 border-t border-white/10 pt-6">
             <h2 className="text-lg font-black text-amber-200">Tell us about them</h2>
-            <p className="mt-1 text-xs text-white/40">The more detail, the funnier the questions.</p>
+            <p className="mt-1 text-xs text-white/40">
+              The more detail, the funnier the questions.
+            </p>
           </div>
 
           <Field label="Childhood & hometown">
@@ -225,7 +257,15 @@ function Input(props: {
   );
 }
 
-function TextArea({ value, onChange, maxLength = 2000 }: { value: string; onChange: (v: string) => void; maxLength?: number }) {
+function TextArea({
+  value,
+  onChange,
+  maxLength = 2000,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  maxLength?: number;
+}) {
   return (
     <textarea
       value={value}

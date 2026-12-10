@@ -75,23 +75,27 @@ function answersAreDistinct(q: {
  */
 function sanitizeAnswer(s: string): string {
   if (!s) return s;
+  // eslint-disable-next-line no-control-regex -- Remove control characters from model output.
   let out = s.replace(/[\u0000-\u001f\u007f]/g, "").trim();
   const ascii = out.replace(/[^\x20-\x7e]/g, "");
   if (ascii.length >= Math.max(3, Math.floor(out.length * 0.6))) {
+    // eslint-disable-next-line no-control-regex -- Match the full ASCII range.
     out = out.replace(/[^\x00-\x7f]+$/u, "").trim();
-    out = out.replace(/\s*[\/,;|]\s*$/u, "").trim();
+    out = out.replace(/\s*[/,;|]\s*$/u, "").trim();
   }
   return out;
 }
 
-function sanitizeQuestion<T extends {
-  question_text: string;
-  correct_answer: string;
-  wrong_1: string;
-  wrong_2: string;
-  wrong_3: string;
-  explanation?: string | null;
-}>(q: T): T {
+function sanitizeQuestion<
+  T extends {
+    question_text: string;
+    correct_answer: string;
+    wrong_1: string;
+    wrong_2: string;
+    wrong_3: string;
+    explanation?: string | null;
+  },
+>(q: T): T {
   return {
     ...q,
     question_text: sanitizeAnswer(q.question_text),
@@ -102,7 +106,6 @@ function sanitizeQuestion<T extends {
     explanation: q.explanation ? sanitizeAnswer(q.explanation) : q.explanation,
   };
 }
-
 
 const QuestionInput = z
   .object({
@@ -131,16 +134,11 @@ const QuestionInput = z
 
 export const upsertQuestion = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
-    z.object({ id: z.string().uuid().optional(), q: QuestionInput }).parse,
-  )
+  .inputValidator(z.object({ id: z.string().uuid().optional(), q: QuestionInput }).parse)
   .handler(async ({ data, context }) => {
     await assertAdmin(context.userId);
     if (data.id) {
-      const { error } = await supabaseAdmin
-        .from("questions")
-        .update(data.q)
-        .eq("id", data.id);
+      const { error } = await supabaseAdmin.from("questions").update(data.q).eq("id", data.id);
       if (error) throw new Error(error.message);
       return { ok: true, id: data.id };
     }
@@ -165,9 +163,7 @@ export const deleteQuestion = createServerFn({ method: "POST" })
 
 export const bulkInsertQuestions = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
-    z.object({ rows: z.array(QuestionInput).min(1).max(1000) }).parse,
-  )
+  .inputValidator(z.object({ rows: z.array(QuestionInput).min(1).max(1000) }).parse)
   .handler(async ({ data, context }) => {
     await assertAdmin(context.userId);
     const { error, count } = await supabaseAdmin
@@ -184,9 +180,7 @@ export const bulkInsertQuestions = createServerFn({ method: "POST" })
  */
 export const checkDuplicates = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
-    z.object({ keys: z.array(z.string().min(1).max(500)).min(1).max(5000) }).parse,
-  )
+  .inputValidator(z.object({ keys: z.array(z.string().min(1).max(500)).min(1).max(5000) }).parse)
   .handler(async ({ data, context }) => {
     await assertAdmin(context.userId);
     const wanted = new Set(data.keys);
@@ -264,7 +258,10 @@ export const generateQuestions = createServerFn({ method: "POST" })
                         wrong_2: { type: "string" },
                         wrong_3: { type: "string" },
                         explanation: { type: "string" },
-                        difficulty: { type: "string", enum: ["easy", "medium", "hard", "impossible"] },
+                        difficulty: {
+                          type: "string",
+                          enum: ["easy", "medium", "hard", "impossible"],
+                        },
                       },
                       required: [
                         "question_text",
@@ -295,13 +292,14 @@ export const generateQuestions = createServerFn({ method: "POST" })
     if (!res.ok) throw new Error(`AI gateway error ${res.status}`);
     const json = await res.json();
     const finishReason = json?.choices?.[0]?.finish_reason;
-    const args =
-      json?.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
+    const args = json?.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
     if (!args) {
       if (finishReason === "length") {
         throw new Error("AI output was cut off — try a smaller count or a shorter prompt.");
       }
-      throw new Error("AI did not return structured output — try rephrasing the prompt or lowering the count.");
+      throw new Error(
+        "AI did not return structured output — try rephrasing the prompt or lowering the count.",
+      );
     }
     let parsed: {
       questions: Array<{
@@ -319,14 +317,15 @@ export const generateQuestions = createServerFn({ method: "POST" })
     } catch {
       throw new Error("AI output was cut off mid-JSON — try a smaller count or shorter prompt.");
     }
-    const fallbackDifficulty =
-      data.difficulty === "mixed" ? "medium" : data.difficulty;
-    const all = parsed.questions.map((q) => sanitizeQuestion({
-      ...q,
-      difficulty: q.difficulty ?? fallbackDifficulty,
-      category: data.category,
-      is_premium: data.isPremium,
-    }));
+    const fallbackDifficulty = data.difficulty === "mixed" ? "medium" : data.difficulty;
+    const all = parsed.questions.map((q) =>
+      sanitizeQuestion({
+        ...q,
+        difficulty: q.difficulty ?? fallbackDifficulty,
+        category: data.category,
+        is_premium: data.isPremium,
+      }),
+    );
     const distinct = all.filter(answersAreDistinct);
     const skipped = all.length - distinct.length;
 
@@ -385,7 +384,6 @@ export const generateQuestions = createServerFn({ method: "POST" })
       }
     }
 
-
     const questions = tagged
       .filter((q) => !skipIds.has(q.__tmpId))
       .map(({ __tmpId: _t, ...rest }) => rest);
@@ -401,9 +399,7 @@ export const generateQuestions = createServerFn({ method: "POST" })
  */
 export const backfillExplanations = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
-    z.object({ batchSize: z.number().int().min(1).max(25).default(15) }).parse,
-  )
+  .inputValidator(z.object({ batchSize: z.number().int().min(1).max(25).default(15) }).parse)
   .handler(async ({ data, context }) => {
     await assertAdmin(context.userId);
     const apiKey = process.env.LOVABLE_API_KEY;
@@ -475,12 +471,10 @@ export const backfillExplanations = createServerFn({ method: "POST" })
     });
 
     if (res.status === 429) throw new Error("Rate limit hit, please slow down.");
-    if (res.status === 402)
-      throw new Error("AI credits exhausted — add funds in Cloud → Usage.");
+    if (res.status === 402) throw new Error("AI credits exhausted — add funds in Cloud → Usage.");
     if (!res.ok) throw new Error(`AI gateway error ${res.status}`);
     const json = await res.json();
-    const args =
-      json?.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
+    const args = json?.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
     if (!args) throw new Error("AI did not return structured output");
     const parsed = JSON.parse(args) as { explanations: string[] };
     const explanations = parsed.explanations ?? [];
@@ -545,9 +539,7 @@ export const countDuplicateAnswers = createServerFn({ method: "GET" })
  */
 export const repairDuplicateAnswers = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
-    z.object({ batchSize: z.number().int().min(1).max(15).default(10) }).parse,
-  )
+  .inputValidator(z.object({ batchSize: z.number().int().min(1).max(15).default(10) }).parse)
   .handler(async ({ data, context }) => {
     await assertAdmin(context.userId);
     const apiKey = process.env.LOVABLE_API_KEY;
@@ -623,12 +615,10 @@ export const repairDuplicateAnswers = createServerFn({ method: "POST" })
     });
 
     if (res.status === 429) throw new Error("Rate limit hit, please slow down.");
-    if (res.status === 402)
-      throw new Error("AI credits exhausted — add funds in Cloud → Usage.");
+    if (res.status === 402) throw new Error("AI credits exhausted — add funds in Cloud → Usage.");
     if (!res.ok) throw new Error(`AI gateway error ${res.status}`);
     const json = await res.json();
-    const args =
-      json?.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
+    const args = json?.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
     if (!args) throw new Error("AI did not return structured output");
     const parsed = JSON.parse(args) as {
       items: Array<{ wrong_1: string; wrong_2: string; wrong_3: string }>;
@@ -640,9 +630,9 @@ export const repairDuplicateAnswers = createServerFn({ method: "POST" })
       if (!item) continue;
       const candidate = {
         correct_answer: batch[i].correct_answer,
-        wrong_1: sanitizeAnswer((item.wrong_1 ?? "")).slice(0, 200),
-        wrong_2: sanitizeAnswer((item.wrong_2 ?? "")).slice(0, 200),
-        wrong_3: sanitizeAnswer((item.wrong_3 ?? "")).slice(0, 200),
+        wrong_1: sanitizeAnswer(item.wrong_1 ?? "").slice(0, 200),
+        wrong_2: sanitizeAnswer(item.wrong_2 ?? "").slice(0, 200),
+        wrong_3: sanitizeAnswer(item.wrong_3 ?? "").slice(0, 200),
       };
 
       if (!candidate.wrong_1 || !candidate.wrong_2 || !candidate.wrong_3) continue;
@@ -730,9 +720,7 @@ export const generateQuestionImage = createServerFn({ method: "POST" })
  */
 export const signQuestionMedia = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
-    z.object({ path: z.string().min(1).max(500) }).parse,
-  )
+  .inputValidator(z.object({ path: z.string().min(1).max(500) }).parse)
   .handler(async ({ data, context }) => {
     await assertAdmin(context.userId);
     const { data: signed, error } = await supabaseAdmin.storage
@@ -862,8 +850,7 @@ async function semanticGroupsForBucket(
     });
     if (!res.ok) continue;
     const json = await res.json();
-    const args =
-      json?.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
+    const args = json?.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
     if (!args) continue;
     try {
       const parsed = JSON.parse(args) as { groups?: string[][] };
@@ -896,24 +883,28 @@ export const findSemanticDuplicates = createServerFn({ method: "POST" })
     const apiKey = process.env.LOVABLE_API_KEY;
     if (!apiKey) throw new Error("LOVABLE_API_KEY is not configured");
 
-    let q = supabaseAdmin
-      .from("questions")
-      .select("id, category, question_text, correct_answer");
+    let q = supabaseAdmin.from("questions").select("id, category, question_text, correct_answer");
     if (data.category) q = q.eq("category", data.category);
     const { data: rows, error } = await q;
     if (error) throw new Error(error.message);
 
     const buckets = new Map<
       string,
-      { category: string; correct_answer: string; items: Array<{ id: string; question_text: string }> }
+      {
+        category: string;
+        correct_answer: string;
+        items: Array<{ id: string; question_text: string }>;
+      }
     >();
     for (const r of rows ?? []) {
       const ansKey = normalizeAnswer(r.correct_answer);
       if (!ansKey) continue;
       const key = `${r.category}::${ansKey}`;
-      const b =
-        buckets.get(key) ??
-        { category: r.category, correct_answer: r.correct_answer, items: [] };
+      const b = buckets.get(key) ?? {
+        category: r.category,
+        correct_answer: r.correct_answer,
+        items: [],
+      };
       b.items.push({ id: r.id, question_text: r.question_text });
       buckets.set(key, b);
     }
@@ -955,15 +946,10 @@ export const findSemanticDuplicates = createServerFn({ method: "POST" })
  */
 export const deleteQuestionsByIds = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
-    z.object({ ids: z.array(z.string().uuid()).min(1).max(500) }).parse,
-  )
+  .inputValidator(z.object({ ids: z.array(z.string().uuid()).min(1).max(500) }).parse)
   .handler(async ({ data, context }) => {
     await assertAdmin(context.userId);
-    const { error } = await supabaseAdmin
-      .from("questions")
-      .delete()
-      .in("id", data.ids);
+    const { error } = await supabaseAdmin.from("questions").delete().in("id", data.ids);
     if (error) throw new Error(error.message);
     return { deleted: data.ids.length };
   });
@@ -979,9 +965,7 @@ export const deleteQuestionsByIds = createServerFn({ method: "POST" })
  */
 export const ensureCategoryMeta = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
-    z.object({ name: z.string().min(1).max(60) }).parse,
-  )
+  .inputValidator(z.object({ name: z.string().min(1).max(60) }).parse)
   .handler(async ({ data, context }) => {
     await assertAdmin(context.userId);
     const name = data.name.trim();
@@ -1020,8 +1004,9 @@ export const ensureCategoryMeta = createServerFn({ method: "POST" })
           }),
         });
         if (res.ok) {
-          const json: any = await res.json();
-          const raw: string = json?.choices?.[0]?.message?.content ?? "";
+          const json: { choices?: Array<{ message?: { content?: unknown } }> } = await res.json();
+          const content = json?.choices?.[0]?.message?.content;
+          const raw = typeof content === "string" ? content : "";
           // Grab the first emoji-like glyph (extended pictographic or symbol).
           const match = raw.match(/\p{Extended_Pictographic}/u);
           if (match) emoji = match[0];

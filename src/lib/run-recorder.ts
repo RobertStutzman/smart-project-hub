@@ -96,26 +96,47 @@ export function startRecorder(opts: RecorderOptions = {}): Recorder {
   const push = (level: "error" | "warn", args: unknown[]) => {
     try {
       const text = args
-        .map((a) => (a instanceof Error ? `${a.name}: ${a.message}` : typeof a === "string" ? a : safeStringify(a)))
+        .map((a) =>
+          a instanceof Error
+            ? `${a.name}: ${a.message}`
+            : typeof a === "string"
+              ? a
+              : safeStringify(a),
+        )
         .join(" ");
       if (data.consoleEntries.length >= MAX_CONSOLE) data.consoleEntries.shift();
       data.consoleEntries.push({ t: Date.now(), level, text: text.slice(0, 500) });
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   };
-  console.error = (...args: unknown[]) => { push("error", args); origError(...args); };
-  console.warn = (...args: unknown[]) => { push("warn", args); origWarn(...args); };
+  console.error = (...args: unknown[]) => {
+    push("error", args);
+    origError(...args);
+  };
+  console.warn = (...args: unknown[]) => {
+    push("warn", args);
+    origWarn(...args);
+  };
 
   // --- fetch wrapper (parent window only; iframe has its own scope) -----
   const origFetch = window.fetch.bind(window);
   window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const started = performance.now();
-    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+    const url =
+      typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const method = (
+      init?.method ?? (input instanceof Request ? input.method : "GET")
+    ).toUpperCase();
     try {
       const res = await origFetch(input as RequestInfo, init);
       if (!res.ok && looksInteresting(url)) {
         let body = "";
-        try { body = (await res.clone().text()).slice(0, 400); } catch { /* ignore */ }
+        try {
+          body = (await res.clone().text()).slice(0, 400);
+        } catch {
+          /* ignore */
+        }
         if (data.fetchErrors.length >= MAX_FETCH) data.fetchErrors.shift();
         data.fetchErrors.push({
           t: Date.now(),
@@ -149,7 +170,9 @@ export function startRecorder(opts: RecorderOptions = {}): Recorder {
       const bots = opts.getBots();
       if (data.botSnapshots.length >= MAX_BOT_SNAPSHOTS) data.botSnapshots.shift();
       data.botSnapshots.push({ t: Date.now(), bots });
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }
 
   function snapshotRoom() {
@@ -158,16 +181,21 @@ export function startRecorder(opts: RecorderOptions = {}): Recorder {
       const room = opts.getRoom();
       if (data.roomSnapshots.length >= MAX_ROOM_SNAPSHOTS) data.roomSnapshots.shift();
       data.roomSnapshots.push({ t: Date.now(), room });
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }
 
   function snapshotAssertions() {
     if (!opts.getAssertions) return;
     try {
       const assertions = opts.getAssertions();
-      if (data.assertionSnapshots.length >= MAX_ASSERTION_SNAPSHOTS) data.assertionSnapshots.shift();
+      if (data.assertionSnapshots.length >= MAX_ASSERTION_SNAPSHOTS)
+        data.assertionSnapshots.shift();
       data.assertionSnapshots.push({ t: Date.now(), assertions });
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }
 
   return {
@@ -192,9 +220,15 @@ function shortUrl(url: string): string {
   try {
     const u = new URL(url, window.location.href);
     return `${u.pathname}${u.search}`.slice(0, 200);
-  } catch { return url.slice(0, 200); }
+  } catch {
+    return url.slice(0, 200);
+  }
 }
 
 function safeStringify(v: unknown): string {
-  try { return JSON.stringify(v); } catch { return String(v); }
+  try {
+    return JSON.stringify(v);
+  } catch {
+    return String(v);
+  }
 }

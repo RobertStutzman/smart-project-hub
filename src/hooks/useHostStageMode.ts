@@ -31,9 +31,7 @@ export function useHostStageMode() {
     if (typeof document === "undefined") return;
     const doc = document as FullscreenDocument;
     const onChange = () => {
-      setIsFullscreen(
-        Boolean(doc.fullscreenElement ?? doc.webkitFullscreenElement),
-      );
+      setIsFullscreen(Boolean(doc.fullscreenElement ?? doc.webkitFullscreenElement));
     };
     onChange();
     document.addEventListener("fullscreenchange", onChange);

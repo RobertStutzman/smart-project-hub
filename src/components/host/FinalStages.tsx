@@ -24,7 +24,6 @@ export function FinalWagerStage({ players }: { players: Player[] }) {
   const total = live.length;
   const top3 = useMemo(() => [...live].sort((a, b) => b.score - a.score).slice(0, 3), [live]);
 
-
   // Spectacular FINAL ROUND slam on mount + wager bed loop while wagering.
   const [slamPhase, setSlamPhase] = useState<"hidden" | "slam" | "linger" | "done">("hidden");
   useEffect(() => {
@@ -50,10 +49,7 @@ export function FinalWagerStage({ players }: { players: Player[] }) {
     const id = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(id);
   }, []);
-  const secondsLeft = Math.max(
-    0,
-    Math.ceil(WAGER_DURATION_S - (now - startMs) / 1000),
-  );
+  const secondsLeft = Math.max(0, Math.ceil(WAGER_DURATION_S - (now - startMs) / 1000));
   const progress = Math.min(1, (now - startMs) / (WAGER_DURATION_S * 1000));
   const danger = secondsLeft <= 5;
 
@@ -64,27 +60,36 @@ export function FinalWagerStage({ players }: { players: Player[] }) {
   const allIn = top3.filter((p) => p.final_wager > 0 && p.final_wager === p.score);
 
   return (
-    <div className={`relative grid h-full grid-cols-2 gap-8 overflow-hidden bg-gradient-to-br from-black via-[oklch(0.12_0.05_280)] to-black p-10 text-white ${slamPhase === "slam" ? "final-slam-shake" : ""}`}>
+    <div
+      className={`relative grid h-full grid-cols-2 gap-8 overflow-hidden bg-gradient-to-br from-black via-[oklch(0.12_0.05_280)] to-black p-10 text-white ${slamPhase === "slam" ? "final-slam-shake" : ""}`}
+    >
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,oklch(0.85_0.18_85/0.18),transparent_60%)]" />
 
       {/* FINAL ROUND slam overlay */}
       {slamPhase !== "done" && (
-        <div className={`pointer-events-none absolute inset-0 z-40 grid place-items-center ${slamPhase === "linger" ? "final-slam-fadeout" : ""}`}>
-          <div className={`absolute inset-0 ${slamPhase === "slam" ? "final-slam-flash" : ""} bg-amber-200/30`} />
+        <div
+          className={`pointer-events-none absolute inset-0 z-40 grid place-items-center ${slamPhase === "linger" ? "final-slam-fadeout" : ""}`}
+        >
+          <div
+            className={`absolute inset-0 ${slamPhase === "slam" ? "final-slam-flash" : ""} bg-amber-200/30`}
+          />
           <div className="relative text-center">
-            <div className="font-display text-[clamp(5rem,18vw,14rem)] font-black uppercase leading-none tracking-tight text-transparent final-slam-title"
+            <div
+              className="font-display text-[clamp(5rem,18vw,14rem)] font-black uppercase leading-none tracking-tight text-transparent final-slam-title"
               style={{
                 backgroundImage: "linear-gradient(180deg, oklch(0.98 0.12 90), oklch(0.7 0.25 40))",
                 WebkitBackgroundClip: "text",
                 backgroundClip: "text",
                 filter: "drop-shadow(0 12px 60px oklch(0.85 0.25 60 / 0.85))",
-              }}>
-              Final<br/>Round
+              }}
+            >
+              Final
+              <br />
+              Round
             </div>
           </div>
         </div>
       )}
-
 
       {/* Heartbeat ring — pulses faster as time runs out */}
       <div
@@ -136,15 +141,15 @@ export function FinalWagerStage({ players }: { players: Player[] }) {
         {/* Giant countdown */}
         <div
           className={`mt-3 font-display font-black leading-none tabular-nums transition-all ${
-            danger ? "text-rose-300 drop-shadow-[0_0_30px_oklch(0.7_0.25_25/0.7)]" : "text-amber-200 drop-shadow-[0_0_30px_oklch(0.85_0.20_70/0.5)]"
+            danger
+              ? "text-rose-300 drop-shadow-[0_0_30px_oklch(0.7_0.25_25/0.7)]"
+              : "text-amber-200 drop-shadow-[0_0_30px_oklch(0.85_0.20_70/0.5)]"
           }`}
           style={{ fontSize: danger ? "10rem" : "8rem" }}
         >
           {secondsLeft}
         </div>
-        <div className="text-[10px] uppercase tracking-[0.4em] text-white/50">
-          seconds to lock
-        </div>
+        <div className="text-[10px] uppercase tracking-[0.4em] text-white/50">seconds to lock</div>
 
         {/* Progress bar */}
         <div className="mt-6 h-2 w-64 overflow-hidden rounded-full bg-white/10">
@@ -169,7 +174,6 @@ export function FinalWagerStage({ players }: { players: Player[] }) {
   );
 }
 
-
 // ─── Reveal stage ───────────────────────────────────────────────────────
 type RevealProps = {
   correctText: string;
@@ -187,10 +191,7 @@ export function FinalRevealStage({
   prevLeaderId,
 }: RevealProps) {
   const ranked = useMemo(
-    () =>
-      [...players]
-        .filter((p) => !p.is_audience)
-        .sort((a, b) => b.score - a.score),
+    () => [...players].filter((p) => !p.is_audience).sort((a, b) => b.score - a.score),
     [players],
   );
 
@@ -340,12 +341,8 @@ function FinalRevealRow({
     : noBet
       ? "border-white/10"
       : "final-row-flash final-shake border-rose-400/40";
-  const flashFrom = correct
-    ? "oklch(0.85 0.18 145 / 0.55)"
-    : "oklch(0.6 0.25 25 / 0.55)";
-  const flashTo = correct
-    ? "oklch(0.25 0.08 145 / 0.15)"
-    : "oklch(0.25 0.08 25 / 0.15)";
+  const flashFrom = correct ? "oklch(0.85 0.18 145 / 0.55)" : "oklch(0.6 0.25 25 / 0.55)";
+  const flashTo = correct ? "oklch(0.25 0.08 145 / 0.15)" : "oklch(0.25 0.08 25 / 0.15)";
   return (
     <div
       className={`final-row-reveal relative flex items-center justify-between rounded-2xl border px-4 py-3 backdrop-blur ${flash} ${
@@ -377,9 +374,7 @@ function FinalRevealRow({
         >
           {delta > 0 ? `+${delta}` : delta}
         </span>
-        <span className="font-mono text-2xl font-black text-amber-300">
-          {displayScore}
-        </span>
+        <span className="font-mono text-2xl font-black text-amber-300">{displayScore}</span>
       </div>
     </div>
   );

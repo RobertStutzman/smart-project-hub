@@ -101,9 +101,7 @@ export const createFolder = createServerFn({ method: "POST" })
 
 export const renameFolder = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
-    z.object({ id: z.string().uuid(), name: z.string().min(1).max(60) }).parse,
-  )
+  .inputValidator(z.object({ id: z.string().uuid(), name: z.string().min(1).max(60) }).parse)
   .handler(async ({ data, context }) => {
     await assertAdmin(context.userId);
     const { data: row } = await supabaseAdmin
@@ -119,10 +117,7 @@ export const renameFolder = createServerFn({ method: "POST" })
       .eq("id", data.id);
     if (error) throw new Error(error.message);
     // Move clips
-    await supabaseAdmin
-      .from("sound_clips")
-      .update({ category: newName })
-      .eq("category", row.name);
+    await supabaseAdmin.from("sound_clips").update({ category: newName }).eq("category", row.name);
     return { ok: true };
   });
 
@@ -141,12 +136,8 @@ export const deleteFolder = createServerFn({ method: "POST" })
       .from("sound_clips")
       .select("id", { count: "exact", head: true })
       .eq("category", row.name);
-    if ((count ?? 0) > 0)
-      throw new Error("Move or delete the clips in this folder first");
-    const { error } = await supabaseAdmin
-      .from("sound_folders")
-      .delete()
-      .eq("id", data.id);
+    if ((count ?? 0) > 0) throw new Error("Move or delete the clips in this folder first");
+    const { error } = await supabaseAdmin.from("sound_folders").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -242,13 +233,9 @@ export const updateClip = createServerFn({ method: "POST" })
       patch.category = data.category;
       patch.slot = data.category;
     }
-    if (data.audience_visible !== undefined)
-      patch.audience_visible = data.audience_visible;
+    if (data.audience_visible !== undefined) patch.audience_visible = data.audience_visible;
     if (data.volume !== undefined) patch.volume = data.volume;
-    const { error } = await supabaseAdmin
-      .from("sound_clips")
-      .update(patch)
-      .eq("id", data.id);
+    const { error } = await supabaseAdmin.from("sound_clips").update(patch).eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -279,9 +266,7 @@ export const listEventAssignments = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     await assertAdmin(context.userId);
-    const { data, error } = await supabaseAdmin
-      .from("sound_event_assignments")
-      .select("*");
+    const { data, error } = await supabaseAdmin.from("sound_event_assignments").select("*");
     if (error) throw new Error(error.message);
     return { assignments: (data ?? []) as EventAssignment[] };
   });
@@ -323,68 +308,64 @@ export const setEventAssignment = createServerFn({ method: "POST" })
  * Public: signed URLs for all events that have an assigned clip.
  * Plus the audience-playable library.
  */
-export const getActiveSounds = createServerFn({ method: "GET" }).handler(
-  async () => {
-    const { data: assignments } = await supabaseAdmin
-      .from("sound_event_assignments")
-      .select("event, clip_id, volume, loop");
-    const { data: clips } = await supabaseAdmin
-      .from("sound_clips")
-      .select("id, storage_path, label, category, audience_visible");
+export const getActiveSounds = createServerFn({ method: "GET" }).handler(async () => {
+  const { data: assignments } = await supabaseAdmin
+    .from("sound_event_assignments")
+    .select("event, clip_id, volume, loop");
+  const { data: clips } = await supabaseAdmin
+    .from("sound_clips")
+    .select("id, storage_path, label, category, audience_visible");
 
-    const clipById = new Map(
-      (clips ?? []).map((c) => [c.id as string, c]),
-    );
+  const clipById = new Map((clips ?? []).map((c) => [c.id as string, c]));
 
-    const events: Partial<Record<SoundEvent, ActiveSound>> = {};
-    for (const a of assignments ?? []) {
-      if (!a.clip_id) continue;
-      const c = clipById.get(a.clip_id);
-      if (!c) continue;
-      const url = await signPath(c.storage_path);
-      if (!url) continue;
-      events[a.event as SoundEvent] = {
-        url,
-        volume: Number(a.volume),
-        loop: !!a.loop,
-        label: c.label,
-        clipId: c.id,
-      };
-    }
+  const events: Partial<Record<SoundEvent, ActiveSound>> = {};
+  for (const a of assignments ?? []) {
+    if (!a.clip_id) continue;
+    const c = clipById.get(a.clip_id);
+    if (!c) continue;
+    const url = await signPath(c.storage_path);
+    if (!url) continue;
+    events[a.event as SoundEvent] = {
+      url,
+      volume: Number(a.volume),
+      loop: !!a.loop,
+      label: c.label,
+      clipId: c.id,
+    };
+  }
 
-    // Audience-playable library (with signed URLs)
-    const audience: { id: string; label: string; url: string; category: string }[] = [];
-    for (const c of clips ?? []) {
-      if (!c.audience_visible) continue;
-      const url = await signPath(c.storage_path);
-      if (!url) continue;
-      audience.push({
-        id: c.id,
-        label: c.label,
-        url,
-        category: c.category,
-      });
-    }
+  // Audience-playable library (with signed URLs)
+  const audience: { id: string; label: string; url: string; category: string }[] = [];
+  for (const c of clips ?? []) {
+    if (!c.audience_visible) continue;
+    const url = await signPath(c.storage_path);
+    if (!url) continue;
+    audience.push({
+      id: c.id,
+      label: c.label,
+      url,
+      category: c.category,
+    });
+  }
 
-    // Welcome intro pool (random rotation in lobby)
-    const welcomes: { url: string; volume: number; label: string }[] = [];
-    for (const c of clips ?? []) {
-      if (c.category !== "Announcer") continue;
-      if (!/^Welcome\s/i.test(c.label)) continue;
-      const url = await signPath(c.storage_path);
-      if (!url) continue;
-      welcomes.push({ url, volume: 0.95, label: c.label });
-    }
+  // Welcome intro pool (random rotation in lobby)
+  const welcomes: { url: string; volume: number; label: string }[] = [];
+  for (const c of clips ?? []) {
+    if (c.category !== "Announcer") continue;
+    if (!/^Welcome\s/i.test(c.label)) continue;
+    const url = await signPath(c.storage_path);
+    if (!url) continue;
+    welcomes.push({ url, volume: 0.95, label: c.label });
+  }
 
-    // Premium elimination drop SFX (ElevenLabs-baked)
-    const drops: { url: string; volume: number; label: string }[] = [];
-    for (const c of clips ?? []) {
-      if (c.category !== "Drop SFX") continue;
-      const url = await signPath(c.storage_path);
-      if (!url) continue;
-      drops.push({ url, volume: 0.9, label: c.label });
-    }
+  // Premium elimination drop SFX (ElevenLabs-baked)
+  const drops: { url: string; volume: number; label: string }[] = [];
+  for (const c of clips ?? []) {
+    if (c.category !== "Drop SFX") continue;
+    const url = await signPath(c.storage_path);
+    if (!url) continue;
+    drops.push({ url, volume: 0.9, label: c.label });
+  }
 
-    return { events, audience, welcomes, drops };
-  },
-);
+  return { events, audience, welcomes, drops };
+});

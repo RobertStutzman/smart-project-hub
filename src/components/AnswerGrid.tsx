@@ -86,7 +86,11 @@ export function AnswerGrid({
                     className="h-5 w-5 overflow-hidden rounded-full ring-1 ring-border animate-scale-in"
                   >
                     {p.avatar_url ? (
-                      <img src={p.avatar_url} alt={p.nickname} className="h-full w-full object-cover" />
+                      <img
+                        src={p.avatar_url}
+                        alt={p.nickname}
+                        className="h-full w-full object-cover"
+                      />
                     ) : (
                       <div className="grid h-full w-full place-items-center bg-muted text-[9px] font-black text-muted-foreground">
                         {p.nickname.slice(0, 1).toUpperCase()}
@@ -95,7 +99,9 @@ export function AnswerGrid({
                   </div>
                 ))}
                 {tileAvatars.length > 6 && (
-                  <div className="text-[10px] font-black text-muted-foreground">+{tileAvatars.length - 6}</div>
+                  <div className="text-[10px] font-black text-muted-foreground">
+                    +{tileAvatars.length - 6}
+                  </div>
                 )}
               </div>
             )}

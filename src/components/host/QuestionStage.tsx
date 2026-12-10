@@ -7,7 +7,6 @@ import { CategoryReveal } from "./CategoryReveal";
 import { mirrorLetters } from "@/lib/wildcards";
 import { emitDebug } from "@/lib/debug-bus";
 
-
 type Player = {
   id: string;
   nickname: string;
@@ -36,8 +35,6 @@ type Props = {
   /** Active wildcard for this round; drives mirror/blackout visual treatments. */
   wildcard?: string | null;
 };
-
-
 
 const LETTERS = ["A", "B", "C", "D"] as const;
 
@@ -183,8 +180,6 @@ export const QuestionStage = memo(function QuestionStage({
     }
   }, [secondsLeft, phase, reading, questionKey]);
 
-
-
   const { lockedByIndex, lockedCount } = useMemo<{
     lockedByIndex: Record<number, Player[]>;
     lockedCount: number;
@@ -199,8 +194,6 @@ export const QuestionStage = memo(function QuestionStage({
     }
     return { lockedByIndex: idx, lockedCount: count };
   }, [players]);
-
-
 
   // Two-beat reveal: 'tiles' (~2.2s) -> 'fullscreen' (correct answer + did you know).
   const [revealStage, setRevealStage] = useState<"tiles" | "fullscreen">("tiles");
@@ -250,7 +243,6 @@ export const QuestionStage = memo(function QuestionStage({
           "radial-gradient(ellipse 90% 60% at 50% 35%, oklch(0.22 0.04 270 / 0.9), oklch(0.08 0.02 270) 75%)",
       }}
     >
-
       {/* film grain */}
       <div
         aria-hidden
@@ -272,7 +264,6 @@ export const QuestionStage = memo(function QuestionStage({
         }}
       />
 
-
       {/* Header */}
       <div className="relative z-10 flex items-start justify-between gap-4">
         <div className="text-[10px] font-bold uppercase tracking-[0.4em] text-amber-300/80">
@@ -293,7 +284,6 @@ export const QuestionStage = memo(function QuestionStage({
           </div>
         )}
       </div>
-
 
       {/* Question — fades in during phase 2 */}
       <div className="relative z-10 mx-auto max-w-5xl text-center">
@@ -358,22 +348,16 @@ export const QuestionStage = memo(function QuestionStage({
         appearDelayMs={1250}
       />
 
-
-
-
-
       {/* Answer panels — fixed 2x2 grid; cells NEVER reflow when shattered */}
       <div className="relative z-10 grid min-h-0 flex-1 grid-cols-2 grid-rows-2 gap-3">
-
         {answers.map((label, i) => {
           const dropped = droppedIndexes.includes(i);
           const isCorrect = phase === "reveal" && correctIndex === i;
-          const isWrongReveal =
-            phase === "reveal" && correctIndex !== null && i !== correctIndex;
+          const isWrongReveal = phase === "reveal" && correctIndex !== null && i !== correctIndex;
           const locks = lockedByIndex[i];
 
           // Stable tilt per cell so each drop looks different
-          const tilt = (i % 2 === 0 ? -1 : 1) * (10 + (i * 3) % 8);
+          const tilt = (i % 2 === 0 ? -1 : 1) * (10 + ((i * 3) % 8));
 
           return (
             <div key={i} className="relative min-h-0">
@@ -393,21 +377,27 @@ export const QuestionStage = memo(function QuestionStage({
                   {label}
                 </div>
                 <div className="flex min-h-[28px] flex-wrap items-center gap-1.5">
-                  {phase === "question" && dropped && locks.slice(0, 12).map((p) => (
-                    <div
-                      key={p.id}
-                      title={p.nickname}
-                      className="h-7 w-7 overflow-hidden rounded-full opacity-70 ring-2 ring-rose-400/40"
-                    >
-                      {p.avatar_url ? (
-                        <img src={p.avatar_url} alt={p.nickname} className="h-full w-full object-cover" />
-                      ) : (
-                        <div className="grid h-full w-full place-items-center bg-white/20 text-[10px] font-black text-white">
-                          {p.nickname.slice(0, 1).toUpperCase()}
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                  {phase === "question" &&
+                    dropped &&
+                    locks.slice(0, 12).map((p) => (
+                      <div
+                        key={p.id}
+                        title={p.nickname}
+                        className="h-7 w-7 overflow-hidden rounded-full opacity-70 ring-2 ring-rose-400/40"
+                      >
+                        {p.avatar_url ? (
+                          <img
+                            src={p.avatar_url}
+                            alt={p.nickname}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="grid h-full w-full place-items-center bg-white/20 text-[10px] font-black text-white">
+                            {p.nickname.slice(0, 1).toUpperCase()}
+                          </div>
+                        )}
+                      </div>
+                    ))}
                   {phase === "question" && dropped && locks.length > 12 && (
                     <div className="text-[10px] font-bold text-white/40">+{locks.length - 12}</div>
                   )}
@@ -421,7 +411,11 @@ export const QuestionStage = memo(function QuestionStage({
                   dropped
                     ? {
                         y: ["0%", "15%", "180%"],
-                        rotate: [0, (i % 2 === 0 ? -1 : 1) * 3, (i % 2 === 0 ? -1 : 1) * (4 + (i % 3))],
+                        rotate: [
+                          0,
+                          (i % 2 === 0 ? -1 : 1) * 3,
+                          (i % 2 === 0 ? -1 : 1) * (4 + (i % 3)),
+                        ],
                         opacity: [1, 1, 0],
                         scale: 1,
                       }
@@ -439,7 +433,11 @@ export const QuestionStage = memo(function QuestionStage({
                         times: [0, 0.2, 1],
                         ease: ["easeOut", "easeIn"],
                       }
-                    : { duration: 0.35, delay: showAnswers && reading ? i * 0.11 : 0, ease: [0.22, 1, 0.36, 1] }
+                    : {
+                        duration: 0.35,
+                        delay: showAnswers && reading ? i * 0.11 : 0,
+                        ease: [0.22, 1, 0.36, 1],
+                      }
                 }
                 style={{ transformOrigin: "50% 0%" }}
                 className={`relative flex h-full w-full min-h-0 flex-col justify-between overflow-hidden rounded-2xl border p-3 backdrop-blur-xl sm:p-4 ${
@@ -467,7 +465,8 @@ export const QuestionStage = memo(function QuestionStage({
                 <div className="flex min-h-[28px] flex-wrap items-center gap-1.5">
                   {/* During the live question, peer picks are HIDDEN to prevent
                       copying. Avatars surface on reveal only. */}
-                  {phase === "reveal" && !dropped &&
+                  {phase === "reveal" &&
+                    !dropped &&
                     locks.slice(0, 12).map((p) => (
                       <div
                         key={p.id}
@@ -480,14 +479,20 @@ export const QuestionStage = memo(function QuestionStage({
                       >
                         <div className="h-5 w-5 overflow-hidden rounded-full ring-1 ring-black/40">
                           {p.avatar_url ? (
-                            <img src={p.avatar_url} alt={p.nickname} className="h-full w-full object-cover" />
+                            <img
+                              src={p.avatar_url}
+                              alt={p.nickname}
+                              className="h-full w-full object-cover"
+                            />
                           ) : (
                             <div className="grid h-full w-full place-items-center bg-white/20 text-[9px] font-black text-white">
                               {p.nickname.slice(0, 1).toUpperCase()}
                             </div>
                           )}
                         </div>
-                        <span className="pr-1 text-[11px] font-bold text-white/90">{p.nickname}</span>
+                        <span className="pr-1 text-[11px] font-bold text-white/90">
+                          {p.nickname}
+                        </span>
                       </div>
                     ))}
 
@@ -505,9 +510,6 @@ export const QuestionStage = memo(function QuestionStage({
           );
         })}
       </div>
-
-
-
 
       {/* Full-screen reveal: huge correct answer + Did You Know */}
       <AnimatePresence>
@@ -567,13 +569,9 @@ export const QuestionStage = memo(function QuestionStage({
         )}
       </AnimatePresence>
 
-
-
       {/* Locked progress bar */}
       <div className="relative z-10 flex items-center gap-3">
-        <div className="text-[10px] font-bold uppercase tracking-[0.3em] text-white/50">
-          Locked
-        </div>
+        <div className="text-[10px] font-bold uppercase tracking-[0.3em] text-white/50">Locked</div>
         <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
           <div
             className="absolute inset-y-0 left-0 bg-gradient-to-r from-emerald-400 to-emerald-300 transition-all duration-300"
@@ -594,9 +592,7 @@ export const QuestionStage = memo(function QuestionStage({
             ? players
                 .filter(
                   (p) =>
-                    !p.is_audience &&
-                    p.current_answer != null &&
-                    p.current_answer !== correctIndex,
+                    !p.is_audience && p.current_answer != null && p.current_answer !== correctIndex,
                 )
                 .map((p) => ({
                   id: p.id,
@@ -632,8 +628,8 @@ function DropDebris() {
       />
       {/* Rectangular shards spinning outward in a staggered wave */}
       {shards.map((_, i) => {
-        const angle = -90 + (i - shards.length / 2) * 22 + (i * 7) % 11;
-        const dist = 60 + (i * 13) % 40;
+        const angle = -90 + (i - shards.length / 2) * 22 + ((i * 7) % 11);
+        const dist = 60 + ((i * 13) % 40);
         const rad = (angle * Math.PI) / 180;
         const x = Math.cos(rad) * dist;
         const y = Math.sin(rad) * dist;
@@ -684,23 +680,16 @@ function DropDebris() {
   );
 }
 
-
-
-
 function PointsTicker({ secondsLeft, max }: { secondsLeft: number; max: number }) {
   const points = Math.max(0, Math.round((Math.max(0, secondsLeft) / max) * 1000));
   const color =
-    points >= 500
-      ? "text-amber-200"
-      : points >= 150
-        ? "text-amber-400"
-        : "text-rose-400";
+    points >= 500 ? "text-amber-200" : points >= 150 ? "text-amber-400" : "text-rose-400";
   return (
     <div className="flex flex-col items-end justify-center">
-      <div className="text-[9px] font-bold uppercase tracking-[0.35em] text-white/50">
-        Lock now
-      </div>
-      <div className={`font-mono text-xl font-black tabular-nums sm:text-2xl lg:text-3xl ${color} drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)]`}>
+      <div className="text-[9px] font-bold uppercase tracking-[0.35em] text-white/50">Lock now</div>
+      <div
+        className={`font-mono text-xl font-black tabular-nums sm:text-2xl lg:text-3xl ${color} drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)]`}
+      >
         {points}
       </div>
     </div>
@@ -708,7 +697,6 @@ function PointsTicker({ secondsLeft, max }: { secondsLeft: number; max: number }
 }
 
 function TimerRing({ seconds, max, active }: { seconds: number; max: number; active: boolean }) {
-
   const pct = Math.max(0, Math.min(1, seconds / max));
   const r = 36;
   const c = 2 * Math.PI * r;
@@ -719,7 +707,9 @@ function TimerRing({ seconds, max, active }: { seconds: number; max: number; act
       ? "oklch(0.78 0.18 75)"
       : "oklch(0.78 0.15 200)";
   return (
-    <div className={`relative h-16 w-16 sm:h-20 sm:w-20 lg:h-24 lg:w-24 ${danger && active ? "animate-pulse" : ""}`}>
+    <div
+      className={`relative h-16 w-16 sm:h-20 sm:w-20 lg:h-24 lg:w-24 ${danger && active ? "animate-pulse" : ""}`}
+    >
       <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
         <circle cx="50" cy="50" r={r} fill="none" stroke="oklch(1 0 0 / 0.08)" strokeWidth="6" />
         <circle
@@ -764,7 +754,6 @@ function QuestionAudio({ src, autoStart }: { src: string; autoStart: boolean }) 
     setPlayedKey(null);
   }, [src]);
 
-
   return (
     <div className="relative z-10 mx-auto flex w-full max-w-3xl items-center justify-center gap-4 rounded-2xl border border-white/10 bg-white/[0.04] px-6 py-4 backdrop-blur-xl">
       <button
@@ -783,9 +772,7 @@ function QuestionAudio({ src, autoStart }: { src: string; autoStart: boolean }) 
         <div className="text-[10px] font-bold uppercase tracking-[0.4em] text-amber-300/80">
           Listen
         </div>
-        <div className="mt-1 text-sm text-white/70">
-          {isPlaying ? "Playing…" : "Tap to replay"}
-        </div>
+        <div className="mt-1 text-sm text-white/70">{isPlaying ? "Playing…" : "Tap to replay"}</div>
       </div>
       <audio
         ref={setAudioEl}

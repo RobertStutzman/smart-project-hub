@@ -165,7 +165,15 @@ const MUSIC_FOLDER = "Music";
 const MUSIC_PACK: {
   slot: string;
   label: string;
-  event: "lobby_music" | "round_intro" | "correct" | "wrong" | "reveal" | "leaderboard" | "final" | "victory";
+  event:
+    | "lobby_music"
+    | "round_intro"
+    | "correct"
+    | "wrong"
+    | "reveal"
+    | "leaderboard"
+    | "final"
+    | "victory";
   prompt: string;
   durationMs: number;
   volume: number;
@@ -370,18 +378,77 @@ async function generateSfx(prompt: string, durationSec = 2.5): Promise<ArrayBuff
 }
 
 const DROP_SFX_FOLDER = "Drop SFX";
-const DROP_SFX_PACK: { slot: string; label: string; prompt: string; durationSec: number; volume: number }[] = [
-  { slot: "drop_sub_thunk", label: "Sub Thunk", prompt: "Deep cinematic sub-bass thunk impact, short, movie trailer style, punchy, no music", durationSec: 1.8, volume: 0.9 },
-  { slot: "drop_glass_shatter", label: "Glass Shatter", prompt: "Sharp glass shatter with low sub impact, cinematic, quick, no reverb tail", durationSec: 2.2, volume: 0.85 },
-  { slot: "drop_metal_slam", label: "Metal Slam", prompt: "Heavy metal door slam with sub-bass drop, industrial, cinematic", durationSec: 2.0, volume: 0.85 },
-  { slot: "drop_laser_zap", label: "Laser Zap", prompt: "Sci-fi laser zap disintegration, quick descending pitch, futuristic, punchy", durationSec: 1.5, volume: 0.75 },
-  { slot: "drop_boulder_crash", label: "Boulder Crash", prompt: "Massive boulder crash, rubble tumbling, deep low-end impact, cinematic", durationSec: 2.5, volume: 0.85 },
-  { slot: "drop_vault_close", label: "Vault Close", prompt: "Heavy bank vault door closing with deep bass thud and mechanical lock", durationSec: 2.5, volume: 0.8 },
-  { slot: "drop_thunder_crack", label: "Thunder Crack", prompt: "Sharp thunder crack with low rolling rumble, short and punchy, cinematic", durationSec: 2.5, volume: 0.85 },
-  { slot: "drop_arcade_zap", label: "Arcade Zap", prompt: "Retro arcade game-over zap with descending 8-bit bloop and sub thud", durationSec: 1.6, volume: 0.8 },
+const DROP_SFX_PACK: {
+  slot: string;
+  label: string;
+  prompt: string;
+  durationSec: number;
+  volume: number;
+}[] = [
+  {
+    slot: "drop_sub_thunk",
+    label: "Sub Thunk",
+    prompt: "Deep cinematic sub-bass thunk impact, short, movie trailer style, punchy, no music",
+    durationSec: 1.8,
+    volume: 0.9,
+  },
+  {
+    slot: "drop_glass_shatter",
+    label: "Glass Shatter",
+    prompt: "Sharp glass shatter with low sub impact, cinematic, quick, no reverb tail",
+    durationSec: 2.2,
+    volume: 0.85,
+  },
+  {
+    slot: "drop_metal_slam",
+    label: "Metal Slam",
+    prompt: "Heavy metal door slam with sub-bass drop, industrial, cinematic",
+    durationSec: 2.0,
+    volume: 0.85,
+  },
+  {
+    slot: "drop_laser_zap",
+    label: "Laser Zap",
+    prompt: "Sci-fi laser zap disintegration, quick descending pitch, futuristic, punchy",
+    durationSec: 1.5,
+    volume: 0.75,
+  },
+  {
+    slot: "drop_boulder_crash",
+    label: "Boulder Crash",
+    prompt: "Massive boulder crash, rubble tumbling, deep low-end impact, cinematic",
+    durationSec: 2.5,
+    volume: 0.85,
+  },
+  {
+    slot: "drop_vault_close",
+    label: "Vault Close",
+    prompt: "Heavy bank vault door closing with deep bass thud and mechanical lock",
+    durationSec: 2.5,
+    volume: 0.8,
+  },
+  {
+    slot: "drop_thunder_crack",
+    label: "Thunder Crack",
+    prompt: "Sharp thunder crack with low rolling rumble, short and punchy, cinematic",
+    durationSec: 2.5,
+    volume: 0.85,
+  },
+  {
+    slot: "drop_arcade_zap",
+    label: "Arcade Zap",
+    prompt: "Retro arcade game-over zap with descending 8-bit bloop and sub thud",
+    durationSec: 1.6,
+    volume: 0.8,
+  },
 ];
 
-async function upsertDropSfxClip(args: { slot: string; label: string; audio: ArrayBuffer; volume: number }) {
+async function upsertDropSfxClip(args: {
+  slot: string;
+  label: string;
+  audio: ArrayBuffer;
+  volume: number;
+}) {
   const path = `drop-sfx/${args.slot}.mp3`;
   const bytes = new Uint8Array(args.audio);
   const { error: upErr } = await supabaseAdmin.storage
@@ -433,7 +500,6 @@ export const bakeEliminationSfxPack = createServerFn({ method: "POST" })
     return { generated, errors, total: DROP_SFX_PACK.length };
   });
 
-
 async function ensureFolder() {
   const { data } = await supabaseAdmin
     .from("sound_folders")
@@ -441,9 +507,7 @@ async function ensureFolder() {
     .eq("name", FOLDER)
     .maybeSingle();
   if (!data) {
-    await supabaseAdmin
-      .from("sound_folders")
-      .insert({ name: FOLDER, sort_order: 0 });
+    await supabaseAdmin.from("sound_folders").insert({ name: FOLDER, sort_order: 0 });
   }
 }
 
@@ -460,12 +524,10 @@ async function upsertClip(args: {
   const bytes = new Uint8Array(args.audio);
 
   // Upload (upsert)
-  const { error: upErr } = await supabaseAdmin.storage
-    .from("question-media")
-    .upload(path, bytes, {
-      contentType: "audio/mpeg",
-      upsert: true,
-    });
+  const { error: upErr } = await supabaseAdmin.storage.from("question-media").upload(path, bytes, {
+    contentType: "audio/mpeg",
+    upsert: true,
+  });
   if (upErr) throw new Error(`Upload failed for ${args.slot}: ${upErr.message}`);
 
   // Delete existing clip with same storage_path, then insert fresh
@@ -501,10 +563,7 @@ async function upsertClip(args: {
       updated_at: new Date().toISOString(),
     };
     if (existing) {
-      await supabaseAdmin
-        .from("sound_event_assignments")
-        .update(patch)
-        .eq("event", args.assignTo);
+      await supabaseAdmin.from("sound_event_assignments").update(patch).eq("event", args.assignTo);
     } else {
       await supabaseAdmin
         .from("sound_event_assignments")
@@ -520,9 +579,7 @@ async function ensureMusicFolder() {
     .eq("name", MUSIC_FOLDER)
     .maybeSingle();
   if (!data) {
-    await supabaseAdmin
-      .from("sound_folders")
-      .insert({ name: MUSIC_FOLDER, sort_order: 2 });
+    await supabaseAdmin.from("sound_folders").insert({ name: MUSIC_FOLDER, sort_order: 2 });
   }
 }
 
@@ -532,17 +589,23 @@ async function upsertMusicClip(args: {
   audio: ArrayBuffer;
   volume: number;
   loop: boolean;
-  event: "lobby_music" | "round_intro" | "correct" | "wrong" | "reveal" | "leaderboard" | "final" | "victory";
+  event:
+    | "lobby_music"
+    | "round_intro"
+    | "correct"
+    | "wrong"
+    | "reveal"
+    | "leaderboard"
+    | "final"
+    | "victory";
 }) {
   const path = `music/${args.slot}.mp3`;
   const bytes = new Uint8Array(args.audio);
 
-  const { error: upErr } = await supabaseAdmin.storage
-    .from("question-media")
-    .upload(path, bytes, {
-      contentType: "audio/mpeg",
-      upsert: true,
-    });
+  const { error: upErr } = await supabaseAdmin.storage.from("question-media").upload(path, bytes, {
+    contentType: "audio/mpeg",
+    upsert: true,
+  });
   if (upErr) throw new Error(`Upload failed for ${args.slot}: ${upErr.message}`);
 
   await supabaseAdmin.from("sound_clips").delete().eq("storage_path", path);
@@ -579,10 +642,14 @@ async function upsertMusicClip(args: {
 export const generateMusicPack = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
-    (input: unknown) => z.object({
-      limit: z.number().int().min(1).max(MUSIC_PACK.length).optional(),
-      excludeSlots: z.array(z.string()).max(MUSIC_PACK.length).optional(),
-    }).optional().parse(input) ?? {},
+    (input: unknown) =>
+      z
+        .object({
+          limit: z.number().int().min(1).max(MUSIC_PACK.length).optional(),
+          excludeSlots: z.array(z.string()).max(MUSIC_PACK.length).optional(),
+        })
+        .optional()
+        .parse(input) ?? {},
   )
   .handler(async ({ data, context }) => {
     await assertAdmin(context.userId);
@@ -688,7 +755,13 @@ export const previewAnnouncerLine = createServerFn({ method: "POST" })
 // Persona voice — live Vox catchphrases, intro/credits narration, dynamic roasts.
 // No admin gate; any authenticated host can call during a game.
 const PERSONA_PRESETS = {
-  hype: { stability: 0.15, similarity_boost: 0.8, style: 1.0, use_speaker_boost: true, speed: 1.05 },
+  hype: {
+    stability: 0.15,
+    similarity_boost: 0.8,
+    style: 1.0,
+    use_speaker_boost: true,
+    speed: 1.05,
+  },
   calm: { stability: 0.5, similarity_boost: 0.75, style: 0.4, use_speaker_boost: true, speed: 1.0 },
 } as const;
 
@@ -781,7 +854,13 @@ export const speakPersonaLine = createServerFn({ method: "POST" })
         .from(TTS_CACHE_BUCKET)
         .createSignedUrl(cached.storage_path, 60 * 60 * 24 * 7);
       if (signed?.signedUrl) {
-        void logTtsCall({ room_id: roomId, preset, text_hash: hash, char_count: charCount, outcome: "cache_hit" });
+        void logTtsCall({
+          room_id: roomId,
+          preset,
+          text_hash: hash,
+          char_count: charCount,
+          outcome: "cache_hit",
+        });
         return { audioUrl: signed.signedUrl, cached: true };
       }
     }
@@ -804,11 +883,16 @@ export const speakPersonaLine = createServerFn({ method: "POST" })
     let audio: ArrayBuffer;
     try {
       const settings = PERSONA_PRESETS[preset];
-      const voiceId =
-        voice === "adult_female" ? ADULT_FEMALE_VOICE_ID : VOICE_ID;
+      const voiceId = voice === "adult_female" ? ADULT_FEMALE_VOICE_ID : VOICE_ID;
       audio = await generateTTS(text, settings, voiceId);
     } catch (err) {
-      void logTtsCall({ room_id: roomId, preset, text_hash: hash, char_count: charCount, outcome: "error" });
+      void logTtsCall({
+        room_id: roomId,
+        preset,
+        text_hash: hash,
+        char_count: charCount,
+        outcome: "error",
+      });
       throw err;
     }
 
@@ -822,35 +906,44 @@ export const speakPersonaLine = createServerFn({ method: "POST" })
       });
     if (upErr) {
       // Fall back to base64 if storage upload fails
-      void logTtsCall({ room_id: roomId, preset, text_hash: hash, char_count: charCount, outcome: "generated" });
+      void logTtsCall({
+        room_id: roomId,
+        preset,
+        text_hash: hash,
+        char_count: charCount,
+        outcome: "generated",
+      });
       return { audioBase64: Buffer.from(audio).toString("base64") };
     }
 
     // 5. Record in cache table (idempotent)
-    await supabaseAdmin
-      .from("tts_cache")
-      .upsert(
-        {
-          text_hash: hash,
-          preset,
-          text,
-          storage_path: path,
-          last_used_at: new Date().toISOString(),
-          hit_count: 0,
-        },
-        { onConflict: "text_hash" },
-      );
+    await supabaseAdmin.from("tts_cache").upsert(
+      {
+        text_hash: hash,
+        preset,
+        text,
+        storage_path: path,
+        last_used_at: new Date().toISOString(),
+        hit_count: 0,
+      },
+      { onConflict: "text_hash" },
+    );
 
     const { data: signed } = await supabaseAdmin.storage
       .from(TTS_CACHE_BUCKET)
       .createSignedUrl(path, 60 * 60 * 24 * 7);
-    void logTtsCall({ room_id: roomId, preset, text_hash: hash, char_count: charCount, outcome: "generated" });
+    void logTtsCall({
+      room_id: roomId,
+      preset,
+      text_hash: hash,
+      char_count: charCount,
+      outcome: "generated",
+    });
     if (signed?.signedUrl) {
       return { audioUrl: signed.signedUrl, cached: false };
     }
     return { audioBase64: Buffer.from(audio).toString("base64") };
   });
-
 
 export const getTTSCacheStats = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -864,13 +957,8 @@ export const getTTSCacheStats = createServerFn({ method: "GET" })
       .select("text, preset, hit_count, last_used_at")
       .order("hit_count", { ascending: false })
       .limit(10);
-    const { data: hits } = await supabaseAdmin
-      .from("tts_cache")
-      .select("hit_count");
-    const totalHits = (hits ?? []).reduce(
-      (acc, r) => acc + (r.hit_count ?? 0),
-      0,
-    );
+    const { data: hits } = await supabaseAdmin.from("tts_cache").select("hit_count");
+    const totalHits = (hits ?? []).reduce((acc, r) => acc + (r.hit_count ?? 0), 0);
     return {
       total: total ?? 0,
       totalHits,
@@ -1007,7 +1095,14 @@ export const getTtsTopGames = createServerFn({ method: "GET" })
       if (!r.room_id) continue;
       let a = agg.get(r.room_id);
       if (!a) {
-        a = { room_id: r.room_id, total: 0, generated: 0, cache_hits: 0, cap_skipped: 0, generated_chars: 0 };
+        a = {
+          room_id: r.room_id,
+          total: 0,
+          generated: 0,
+          cache_hits: 0,
+          cap_skipped: 0,
+          generated_chars: 0,
+        };
         agg.set(r.room_id, a);
       }
       a.total++;
@@ -1021,7 +1116,7 @@ export const getTtsTopGames = createServerFn({ method: "GET" })
       .sort((a, b) => b.generated_chars - a.generated_chars)
       .slice(0, data.limit);
     const ids = sorted.map((a) => a.room_id);
-    let codeMap = new Map<string, { room_code: string; created_at: string }>();
+    const codeMap = new Map<string, { room_code: string; created_at: string }>();
     if (ids.length > 0) {
       const { data: rooms } = await supabaseAdmin
         .from("rooms")
@@ -1047,8 +1142,6 @@ export const getTtsTopGames = createServerFn({ method: "GET" })
     };
   });
 
-
-
 // ──────────────────────────────────────────────────────────────────────────
 // Persona pack — pre-bake static Vox catchphrases to storage so gameplay
 // doesn't hit ElevenLabs for the hot lines.
@@ -1061,9 +1154,7 @@ async function ensurePersonaFolder() {
     .eq("name", PERSONA_FOLDER)
     .maybeSingle();
   if (!data) {
-    await supabaseAdmin
-      .from("sound_folders")
-      .insert({ name: PERSONA_FOLDER, sort_order: 1 });
+    await supabaseAdmin.from("sound_folders").insert({ name: PERSONA_FOLDER, sort_order: 1 });
   }
 }
 
@@ -1098,11 +1189,15 @@ async function getExistingPersonaLabels(): Promise<Set<string>> {
 export const generatePersonaPack = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
-    (input: unknown) => z.object({
-      force: z.boolean().optional(),
-      limit: z.number().int().min(1).max(25).optional(),
-      excludeSlots: z.array(z.string()).max(500).optional(),
-    }).optional().parse(input) ?? {},
+    (input: unknown) =>
+      z
+        .object({
+          force: z.boolean().optional(),
+          limit: z.number().int().min(1).max(25).optional(),
+          excludeSlots: z.array(z.string()).max(500).optional(),
+        })
+        .optional()
+        .parse(input) ?? {},
   )
   .handler(async ({ data, context }) => {
     await assertAdmin(context.userId);
@@ -1171,7 +1266,10 @@ export const generatePersonaPack = createServerFn({ method: "POST" })
       }
     }
 
-    if (!force) skipped.push(...flat.filter((item) => existingLabels.has(item.text)).map((item) => item.slot));
+    if (!force)
+      skipped.push(
+        ...flat.filter((item) => existingLabels.has(item.text)).map((item) => item.slot),
+      );
 
     return {
       generated: generated.length,
@@ -1199,33 +1297,30 @@ export const getPersonaPackStats = createServerFn({ method: "GET" })
     return { total, baked: baked ?? 0 };
   });
 
-export const getPersonaCacheMap = createServerFn({ method: "GET" })
-  .handler(async () => {
-    const { data, error } = await supabaseAdmin
-      .from("sound_clips")
-      .select("label, storage_path")
-      .eq("category", PERSONA_CATEGORY)
-      .eq("is_active", true);
-    if (error) return { map: {} as Record<string, string> };
+export const getPersonaCacheMap = createServerFn({ method: "GET" }).handler(async () => {
+  const { data, error } = await supabaseAdmin
+    .from("sound_clips")
+    .select("label, storage_path")
+    .eq("category", PERSONA_CATEGORY)
+    .eq("is_active", true);
+  if (error) return { map: {} as Record<string, string> };
 
-    const map: Record<string, string> = {};
-    for (const row of data ?? []) {
-      const { data: signed } = await supabaseAdmin.storage
-        .from("question-media")
-        .createSignedUrl(row.storage_path, 60 * 60 * 24 * 7); // 7 days
-      if (signed?.signedUrl) {
-        map[row.label] = signed.signedUrl;
-      }
+  const map: Record<string, string> = {};
+  for (const row of data ?? []) {
+    const { data: signed } = await supabaseAdmin.storage
+      .from("question-media")
+      .createSignedUrl(row.storage_path, 60 * 60 * 24 * 7); // 7 days
+    if (signed?.signedUrl) {
+      map[row.label] = signed.signedUrl;
     }
-    return { map };
-  });
-
+  }
+  return { map };
+});
 
 // ──────────────────────────────────────────────────────────────────────────
 // Adult / party-mode persona pack — SAME Elf voice as standard, only the
 // line pool changes (raunchier scripts + flirt-name variants).
 // ──────────────────────────────────────────────────────────────────────────
-
 
 async function ensurePersonaFolderAdult() {
   const { data } = await supabaseAdmin
@@ -1234,9 +1329,7 @@ async function ensurePersonaFolderAdult() {
     .eq("name", PERSONA_FOLDER_ADULT)
     .maybeSingle();
   if (!data) {
-    await supabaseAdmin
-      .from("sound_folders")
-      .insert({ name: PERSONA_FOLDER_ADULT, sort_order: 3 });
+    await supabaseAdmin.from("sound_folders").insert({ name: PERSONA_FOLDER_ADULT, sort_order: 3 });
   }
 }
 
@@ -1260,11 +1353,15 @@ async function getExistingPersonaLabelsAdult(): Promise<Set<string>> {
 export const generatePersonaPackAdult = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
-    (input: unknown) => z.object({
-      force: z.boolean().optional(),
-      limit: z.number().int().min(1).max(25).optional(),
-      excludeSlots: z.array(z.string()).max(2000).optional(),
-    }).optional().parse(input) ?? {},
+    (input: unknown) =>
+      z
+        .object({
+          force: z.boolean().optional(),
+          limit: z.number().int().min(1).max(25).optional(),
+          excludeSlots: z.array(z.string()).max(2000).optional(),
+        })
+        .optional()
+        .parse(input) ?? {},
   )
   .handler(async ({ data, context }) => {
     await assertAdmin(context.userId);
@@ -1388,26 +1485,25 @@ export const getPersonaPackAdultStats = createServerFn({ method: "GET" })
     };
   });
 
-export const getPersonaCacheMapAdult = createServerFn({ method: "GET" })
-  .handler(async () => {
-    const { data, error } = await supabaseAdmin
-      .from("sound_clips")
-      .select("label, storage_path")
-      .eq("category", PERSONA_CATEGORY_ADULT)
-      .eq("is_active", true);
-    if (error) return { map: {} as Record<string, string> };
+export const getPersonaCacheMapAdult = createServerFn({ method: "GET" }).handler(async () => {
+  const { data, error } = await supabaseAdmin
+    .from("sound_clips")
+    .select("label, storage_path")
+    .eq("category", PERSONA_CATEGORY_ADULT)
+    .eq("is_active", true);
+  if (error) return { map: {} as Record<string, string> };
 
-    const map: Record<string, string> = {};
-    for (const row of data ?? []) {
-      const { data: signed } = await supabaseAdmin.storage
-        .from("question-media")
-        .createSignedUrl(row.storage_path, 60 * 60 * 24 * 7);
-      if (signed?.signedUrl) {
-        map[row.label] = signed.signedUrl;
-      }
+  const map: Record<string, string> = {};
+  for (const row of data ?? []) {
+    const { data: signed } = await supabaseAdmin.storage
+      .from("question-media")
+      .createSignedUrl(row.storage_path, 60 * 60 * 24 * 7);
+    if (signed?.signedUrl) {
+      map[row.label] = signed.signedUrl;
     }
-    return { map };
-  });
+  }
+  return { map };
+});
 
 export const resetPersonaPackAdult = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -1432,9 +1528,7 @@ export const resetPersonaPackAdult = createServerFn({ method: "POST" })
         if (listErr) throw new Error(listErr.message);
         if (!files || files.length === 0) break;
         const paths = files.map((f) => `${folder}/${f.name}`);
-        const { error: rmErr } = await supabaseAdmin.storage
-          .from("question-media")
-          .remove(paths);
+        const { error: rmErr } = await supabaseAdmin.storage.from("question-media").remove(paths);
         if (rmErr) throw new Error(rmErr.message);
         removed += paths.length;
         if (files.length < 1000) break;
@@ -1482,11 +1576,15 @@ async function getExistingPersonaLabelsAdultFemale(): Promise<Set<string>> {
 export const generatePersonaPackAdultFemale = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
-    (input: unknown) => z.object({
-      force: z.boolean().optional(),
-      limit: z.number().int().min(1).max(25).optional(),
-      excludeSlots: z.array(z.string()).max(2000).optional(),
-    }).optional().parse(input) ?? {},
+    (input: unknown) =>
+      z
+        .object({
+          force: z.boolean().optional(),
+          limit: z.number().int().min(1).max(25).optional(),
+          excludeSlots: z.array(z.string()).max(2000).optional(),
+        })
+        .optional()
+        .parse(input) ?? {},
   )
   .handler(async ({ data, context }) => {
     await assertAdmin(context.userId);
@@ -1572,29 +1670,25 @@ export const generatePersonaPackAdultFemale = createServerFn({ method: "POST" })
     };
   });
 
-export const getPersonaCacheMapAdultFemale = createServerFn({ method: "GET" })
-  .handler(async () => {
-    const { data, error } = await supabaseAdmin
-      .from("sound_clips")
-      .select("label, storage_path")
-      .eq("category", PERSONA_CATEGORY_ADULT_FEMALE)
-      .eq("is_active", true);
-    if (error) return { map: {} as Record<string, string> };
+export const getPersonaCacheMapAdultFemale = createServerFn({ method: "GET" }).handler(async () => {
+  const { data, error } = await supabaseAdmin
+    .from("sound_clips")
+    .select("label, storage_path")
+    .eq("category", PERSONA_CATEGORY_ADULT_FEMALE)
+    .eq("is_active", true);
+  if (error) return { map: {} as Record<string, string> };
 
-    const map: Record<string, string> = {};
-    for (const row of data ?? []) {
-      const { data: signed } = await supabaseAdmin.storage
-        .from("question-media")
-        .createSignedUrl(row.storage_path, 60 * 60 * 24 * 7);
-      if (signed?.signedUrl) {
-        map[row.label] = signed.signedUrl;
-      }
+  const map: Record<string, string> = {};
+  for (const row of data ?? []) {
+    const { data: signed } = await supabaseAdmin.storage
+      .from("question-media")
+      .createSignedUrl(row.storage_path, 60 * 60 * 24 * 7);
+    if (signed?.signedUrl) {
+      map[row.label] = signed.signedUrl;
     }
-    return { map };
-  });
-
-
-
+  }
+  return { map };
+});
 
 // ──────────────────────────────────────────────────────────────────────────
 // Question voiceovers — pre-bake The Elf reading each question's prompt
@@ -1646,9 +1740,7 @@ async function bakeOneQuestion(
 
 export const bakeQuestionTTS = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
-    z.object({ questionId: z.string().uuid(), force: z.boolean().optional() }).parse,
-  )
+  .inputValidator(z.object({ questionId: z.string().uuid(), force: z.boolean().optional() }).parse)
   .handler(async ({ data, context }) => {
     await assertAdmin(context.userId);
     const { data: q, error } = await supabaseAdmin
@@ -1665,7 +1757,8 @@ export const bakeQuestionTTS = createServerFn({ method: "POST" })
 export const bakeAllQuestionTTS = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
-    z.object({ force: z.boolean().optional(), limit: z.number().int().min(1).max(500).optional() }).parse,
+    z.object({ force: z.boolean().optional(), limit: z.number().int().min(1).max(500).optional() })
+      .parse,
   )
   .handler(async ({ data, context }) => {
     await assertAdmin(context.userId);
@@ -1715,7 +1808,12 @@ export const getQuestionTTSStats = createServerFn({ method: "GET" })
 const EXPLANATION_TTS_PREFIX = "explanation-tts";
 
 async function bakeOneExplanation(
-  q: { id: string; explanation: string | null; explanation_tts_text_hash?: string | null; explanation_tts_path?: string | null },
+  q: {
+    id: string;
+    explanation: string | null;
+    explanation_tts_text_hash?: string | null;
+    explanation_tts_path?: string | null;
+  },
   force = false,
 ): Promise<"baked" | "skipped"> {
   const text = (q.explanation ?? "").trim();
@@ -1743,9 +1841,7 @@ async function bakeOneExplanation(
 
 export const bakeExplanationTTS = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
-    z.object({ questionId: z.string().uuid(), force: z.boolean().optional() }).parse,
-  )
+  .inputValidator(z.object({ questionId: z.string().uuid(), force: z.boolean().optional() }).parse)
   .handler(async ({ data, context }) => {
     await assertAdmin(context.userId);
     const { data: q, error } = await supabaseAdmin
@@ -1762,7 +1858,8 @@ export const bakeExplanationTTS = createServerFn({ method: "POST" })
 export const bakeAllExplanationTTS = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
-    z.object({ force: z.boolean().optional(), limit: z.number().int().min(1).max(500).optional() }).parse,
+    z.object({ force: z.boolean().optional(), limit: z.number().int().min(1).max(500).optional() })
+      .parse,
   )
   .handler(async ({ data, context }) => {
     await assertAdmin(context.userId);
@@ -1807,4 +1904,3 @@ export const getExplanationTTSStats = createServerFn({ method: "GET" })
       .not("explanation_tts_path", "is", null);
     return { total: total ?? 0, baked: baked ?? 0 };
   });
-

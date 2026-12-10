@@ -7,7 +7,12 @@
 
 export type DebugEvent =
   | { type: "phase.change"; phase: string; roundNumber?: number }
-  | { type: "question.show"; questionKey: string; questionNumber: number | null; category: string | null }
+  | {
+      type: "question.show";
+      questionKey: string;
+      questionNumber: number | null;
+      category: string | null;
+    }
   | { type: "timer.start"; scope: "question" | "final"; durationS: number }
   | { type: "countdown.show"; kind: "intro-321" | "big-321" | "final" }
   | { type: "ambience.start"; layer: "chatter" | "crowd" | "drumroll" }
@@ -44,9 +49,13 @@ export function enableDebugBus(): void {
     frames.forEach((f) => {
       try {
         f.contentWindow?.postMessage({ type: "btd:debug:enable" }, "*");
-      } catch { /* cross-origin */ }
+      } catch {
+        /* cross-origin */
+      }
     });
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }
 
 export function disableDebugBus(): void {
@@ -68,13 +77,19 @@ export function emitDebug(evt: DebugEvent): void {
   const stamped: StampedEvent = { ...evt, t: Date.now(), from: "self" };
   // Local delivery
   for (const l of ensureListeners()) {
-    try { l(stamped); } catch { /* ignore */ }
+    try {
+      l(stamped);
+    } catch {
+      /* ignore */
+    }
   }
   // Bridge to parent window if we're inside an iframe
   if (window.parent && window.parent !== window) {
     try {
       window.parent.postMessage({ type: "btd:debug:event", event: stamped }, "*");
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }
 }
 
@@ -86,14 +101,16 @@ export function emitDebug(evt: DebugEvent): void {
 export function installDebugBridge(): () => void {
   if (typeof window === "undefined") return () => {};
   function onMsg(e: MessageEvent) {
-    const data = e.data as
-      | { type?: string; event?: StampedEvent }
-      | null;
+    const data = e.data as { type?: string; event?: StampedEvent } | null;
     if (!data) return;
     if (data.type === "btd:debug:event" && data.event) {
       const evt = { ...data.event, from: "iframe" as const };
       for (const l of ensureListeners()) {
-        try { l(evt); } catch { /* ignore */ }
+        try {
+          l(evt);
+        } catch {
+          /* ignore */
+        }
       }
     }
   }

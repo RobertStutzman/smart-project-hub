@@ -209,9 +209,7 @@ export function WildcardPill({ wildcard }: { wildcard: string | null }) {
     >
       <span className="text-sm leading-none">{cfg.icon}</span>
       <div className="flex flex-col items-start leading-tight">
-        <span className="text-[9px] font-black uppercase tracking-[0.25em]">
-          {cfg.label}
-        </span>
+        <span className="text-[9px] font-black uppercase tracking-[0.25em]">{cfg.label}</span>
         <span className="text-[9px] font-semibold uppercase tracking-[0.15em] opacity-85">
           {cfg.rule}
         </span>

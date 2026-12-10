@@ -33,7 +33,9 @@ function purgeLegacy() {
     window.sessionStorage.removeItem(LEGACY_KEY);
     window.sessionStorage.removeItem(LEGACY_VERSION_KEY);
     window.localStorage.removeItem(LEGACY_KEY);
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }
 
 function readRating(): ContentRating | null {
@@ -82,7 +84,9 @@ export function setContentRating(rating: ContentRating | null) {
     window.dispatchEvent(new CustomEvent(RATING_EVENT, { detail: rating }));
     // Keep legacy subscribers working during the migration window.
     window.dispatchEvent(new CustomEvent(LEGACY_EVENT, { detail: rating === "ma" }));
-  } catch { /* swallow */ }
+  } catch {
+    /* swallow */
+  }
 }
 
 /** True when the effective rating is MA (18+). This is the single source
@@ -103,9 +107,7 @@ export function clearAdultMode() {
 }
 
 /** Subscribe to rating changes in the same tab. */
-export function subscribeContentRating(
-  cb: (rating: ContentRating | null) => void,
-): () => void {
+export function subscribeContentRating(cb: (rating: ContentRating | null) => void): () => void {
   if (typeof window === "undefined") return () => {};
   const onCustom = (e: Event) => {
     const detail = (e as CustomEvent).detail;

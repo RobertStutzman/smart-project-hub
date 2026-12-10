@@ -29,9 +29,7 @@ export function useHostHotkeys(toggleFullscreen: () => void | Promise<void>) {
       }
 
       if (e.key === "Enter") {
-        const btn = document.querySelector<HTMLElement>(
-          '[data-host-primary="true"]',
-        );
+        const btn = document.querySelector<HTMLElement>('[data-host-primary="true"]');
         if (btn) {
           e.preventDefault();
           btn.click();
@@ -54,4 +52,3 @@ export function useHostHotkeys(toggleFullscreen: () => void | Promise<void>) {
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleFullscreen]);
 }
-

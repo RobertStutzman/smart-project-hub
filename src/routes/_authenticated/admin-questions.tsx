@@ -91,10 +91,7 @@ function QuestionStatsPage() {
           <Stat label="Total questions" value={summary.questions.toLocaleString()} />
           <Stat label="Played at least once" value={summary.played.toLocaleString()} />
           <Stat label="Total plays" value={summary.totalPlays.toLocaleString()} />
-          <Stat
-            label="Overall correct rate"
-            value={`${Math.round(summary.overallRate * 100)}%`}
-          />
+          <Stat label="Overall correct rate" value={`${Math.round(summary.overallRate * 100)}%`} />
         </section>
       )}
 

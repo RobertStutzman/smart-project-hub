@@ -181,7 +181,13 @@ export function ShutterTransition({
             animate={{ opacity: [0, 0.35, 0.4, 0.35, 0] }}
             transition={{
               duration: closeSec + holdSec + openSec,
-              times: [0, closeSec / (closeSec + holdSec + openSec), 0.5, titleHoldEnd / (closeSec + holdSec + openSec), 1],
+              times: [
+                0,
+                closeSec / (closeSec + holdSec + openSec),
+                0.5,
+                titleHoldEnd / (closeSec + holdSec + openSec),
+                1,
+              ],
             }}
           />
 
@@ -196,7 +202,13 @@ export function ShutterTransition({
             animate={{ opacity: [0, 0, 0.6, 0.4, 0] }}
             transition={{
               duration: closeSec + holdSec + openSec,
-              times: [0, closeSec / (closeSec + holdSec + openSec), (closeSec + holdSec * 0.5) / (closeSec + holdSec + openSec), titleHoldEnd / (closeSec + holdSec + openSec), 1],
+              times: [
+                0,
+                closeSec / (closeSec + holdSec + openSec),
+                (closeSec + holdSec * 0.5) / (closeSec + holdSec + openSec),
+                titleHoldEnd / (closeSec + holdSec + openSec),
+                1,
+              ],
             }}
           />
         </motion.div>

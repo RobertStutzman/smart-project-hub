@@ -72,7 +72,6 @@ export function Confetti({ triggerKey, continuous = false, count = 160 }: Props)
       ) {
         lastEmitRef.current = t;
         spawnBurst(particlesRef.current, w, h, 5, "top");
-
       }
 
       const ps = particlesRef.current;
@@ -121,7 +120,6 @@ export function Confetti({ triggerKey, continuous = false, count = 160 }: Props)
     spawnBurst(particlesRef.current, canvas.clientWidth, canvas.clientHeight, count, "sides");
   }, [triggerKey, count]);
 
-
   return (
     <canvas
       ref={canvasRef}
@@ -131,13 +129,7 @@ export function Confetti({ triggerKey, continuous = false, count = 160 }: Props)
   );
 }
 
-function spawnBurst(
-  ps: Particle[],
-  w: number,
-  h: number,
-  n: number,
-  origin: "sides" | "top",
-) {
+function spawnBurst(ps: Particle[], w: number, h: number, n: number, origin: "sides" | "top") {
   for (let i = 0; i < n; i++) {
     const fromLeft = origin === "sides" ? i % 2 === 0 : Math.random() < 0.5;
     const x = origin === "top" ? Math.random() * w : fromLeft ? -10 : w + 10;

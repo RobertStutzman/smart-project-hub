@@ -18,12 +18,27 @@ export const Route = createFileRoute("/dev")({
   component: DevPage,
 });
 
-
 const NAMES = [
-  "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot",
-  "Golf", "Hotel", "India", "Juliet", "Kilo", "Lima",
-  "Mike", "November", "Oscar", "Papa", "Quebec", "Romeo",
-  "Sierra", "Tango",
+  "Alpha",
+  "Bravo",
+  "Charlie",
+  "Delta",
+  "Echo",
+  "Foxtrot",
+  "Golf",
+  "Hotel",
+  "India",
+  "Juliet",
+  "Kilo",
+  "Lima",
+  "Mike",
+  "November",
+  "Oscar",
+  "Papa",
+  "Quebec",
+  "Romeo",
+  "Sierra",
+  "Tango",
 ];
 
 type Mode = "smart" | "random" | "wrong";
@@ -44,7 +59,6 @@ type Bot = {
 function DevPage() {
   const joinFn = useServerFn(joinRoom);
   const lockFn = useServerFn(lockAnswer);
-
 
   const [roomCode, setRoomCode] = useState<string>("");
   const [roomId, setRoomId] = useState<string>("");
@@ -69,9 +83,15 @@ function DevPage() {
     iframeRef.current?.contentWindow?.postMessage({ type: "parent:new-room" }, "*");
   }, []);
 
-  useEffect(() => { modeRef.current = mode; }, [mode]);
-  useEffect(() => { delayRef.current = delay; }, [delay]);
-  useEffect(() => { botsRef.current = bots; }, [bots]);
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
+  useEffect(() => {
+    delayRef.current = delay;
+  }, [delay]);
+  useEffect(() => {
+    botsRef.current = bots;
+  }, [bots]);
 
   const updateBot = useCallback((key: string, patch: Partial<Bot>) => {
     setBots((prev) => prev.map((b) => (b.key === key ? { ...b, ...patch } : b)));
@@ -110,15 +130,18 @@ function DevPage() {
   );
 
   // Spawn N bots
-  const spawnAll = useCallback(async (n?: number) => {
-    if (!roomCode) return;
-    const target = typeof n === "number" ? n : count;
-    setBots([]);
-    lastQRef.current = "";
-    for (let i = 0; i < target; i++) {
-      await spawnBot(i);
-    }
-  }, [roomCode, count, spawnBot]);
+  const spawnAll = useCallback(
+    async (n?: number) => {
+      if (!roomCode) return;
+      const target = typeof n === "number" ? n : count;
+      setBots([]);
+      lastQRef.current = "";
+      for (let i = 0; i < target; i++) {
+        await spawnBot(i);
+      }
+    },
+    [roomCode, count, spawnBot],
+  );
 
   const addOne = useCallback(() => {
     void spawnBot(botsRef.current.length);
@@ -202,7 +225,7 @@ function DevPage() {
 
     // Poll scores
     const scoreInterval = setInterval(async () => {
-      const ids = botsRef.current.flatMap((b) => b.playerId ? [b.playerId] : []);
+      const ids = botsRef.current.flatMap((b) => (b.playerId ? [b.playerId] : []));
       if (ids.length === 0) return;
       const { data } = await supabase
         .from("players")
@@ -211,9 +234,7 @@ function DevPage() {
         .in("id", ids);
       if (!data) return;
       const map = new Map(data.map((p) => [p.id, p.score]));
-      setBots((prev) =>
-        prev.map((b) => ({ ...b, score: map.get(b.playerId ?? "") ?? b.score })),
-      );
+      setBots((prev) => prev.map((b) => ({ ...b, score: map.get(b.playerId ?? "") ?? b.score })));
     }, 2000);
 
     return () => {
@@ -299,7 +320,6 @@ function DevPage() {
           >
             🔄 New room
           </button>
-
         </div>
       </header>
 
@@ -346,7 +366,9 @@ function DevPage() {
         <RunnerPanel
           roomCode={roomCode}
           hostIframe={iframeRef.current}
-          spawnBots={async (n) => { await spawnAll(n); }}
+          spawnBots={async (n) => {
+            await spawnAll(n);
+          }}
           botCount={count}
           qaRef={qaRef}
           getBots={() => botsRef.current}
