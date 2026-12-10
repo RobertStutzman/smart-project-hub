@@ -3,7 +3,15 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { heartbeatPlayer, readPlayerGameState, setAudienceMode } from "@/lib/rooms.functions";
-import { lockAnswer, activate2x, triggerGlitch, submitWager, lockFinalAnswer, submitAsymEntry, submitAsymVote } from "@/lib/game.functions";
+import {
+  lockAnswer,
+  activate2x,
+  triggerGlitch,
+  submitWager,
+  lockFinalAnswer,
+  submitAsymEntry,
+  submitAsymVote,
+} from "@/lib/game.functions";
 import type { AsymFormat } from "@/lib/asymmetry";
 import { ASYM_LABELS } from "@/lib/asymmetry";
 import { loadPlayerSession, clearPlayerSession } from "@/lib/player-session";
@@ -20,7 +28,11 @@ import { AccessibilityToggle } from "@/components/AccessibilityToggle";
 import { PlayerWagerStage } from "@/components/play/PlayerWagerStage";
 import { PlayerVictoryScreen } from "@/components/play/PlayerVictoryScreen";
 import { t } from "@/lib/i18n";
-import { applyPlayerToStandings, estimateServerClockOffset, questionReadSecondsLeft } from "@/lib/player-sync";
+import {
+  applyPlayerToStandings,
+  estimateServerClockOffset,
+  questionReadSecondsLeft,
+} from "@/lib/player-sync";
 
 export const Route = createFileRoute("/play")({
   head: () => ({
@@ -85,7 +97,10 @@ type RoomState = {
   asym_format: string | null;
   asym_prompt: string | null;
   asym_source_session_id: string | null;
-  asym_submissions: Record<string, { text?: string; choice?: "agree" | "disagree"; statements?: string[]; lieIndex?: number }> | null;
+  asym_submissions: Record<
+    string,
+    { text?: string; choice?: "agree" | "disagree"; statements?: string[]; lieIndex?: number }
+  > | null;
   asym_votes: Record<string, string | number> | null;
   asym_phase_ends_at: string | null;
 };
@@ -125,7 +140,6 @@ type LobbyPlayer = {
   score: number;
 };
 
-
 const ROOM_STATE_COLUMNS =
   "id, status, phase, current_category, current_question_text, current_answers, current_correct_index, current_explanation, question_started_at, question_duration_ms, dropped_indexes, is_paused, host_last_seen_at, wildcard, saboteur_session_id, glitch_active_until, glitch_used, round_number, sudden_death_session_ids, asym_format, asym_prompt, asym_source_session_id, asym_submissions, asym_votes, asym_phase_ends_at";
 
@@ -154,6 +168,7 @@ function PlayPage() {
   const [wrongFlash, setWrongFlash] = useState(false);
   const wrongFlashFiredRef = useRef<string | null>(null);
   const [answerError, setAnswerError] = useState(false);
+  const [savingAnswer, setSavingAnswer] = useState(false);
   const answerInFlight = useRef(false);
   const [wagerDraft, setWagerDraft] = useState<number>(0);
   const lastDroppedSig = useRef("");
@@ -175,14 +190,12 @@ function PlayPage() {
     let channel: ReturnType<typeof supabase.channel> | undefined;
 
     setConnectionError(false);
-    let reconcileOwnPlayer: (() => Promise<void>) | undefined;
+    let reconcileGame: (() => void) | undefined;
 
     const fetchAll = async () => {
       const { data: r, error: roomError } = await supabase
         .from("rooms")
-        .select(
-          ROOM_STATE_COLUMNS,
-        )
+        .select(ROOM_STATE_COLUMNS)
         .eq("room_code", session.roomCode)
         .maybeSingle();
       if (cancelled) return;
@@ -231,7 +244,20 @@ function PlayPage() {
         }
       };
 
-      reconcileOwnPlayer = refreshSelf;
+      const refreshRoom = async () => {
+        const revision = roomRevision;
+        const { data: currentRoom } = await supabase
+          .from("rooms")
+          .select(ROOM_STATE_COLUMNS)
+          .eq("id", roomId)
+          .maybeSingle();
+        if (!cancelled && currentRoom && revision === roomRevision)
+          setRoom(currentRoom as RoomState);
+      };
+      reconcileGame = () => {
+        void refreshSelf();
+        void refreshRoom();
+      };
       channel = supabase
         .channel(`play-${roomId}`)
         .on(
@@ -257,13 +283,7 @@ function PlayPage() {
           if (cancelled || status !== "SUBSCRIBED") return;
           // Reconcile any changes missed before subscribing or while disconnected.
           void loadAllPlayers();
-          const revision = roomRevision;
-          void refreshSelf();
-          void (async () => {
-            const { data: currentRoom } = await supabase
-              .from("rooms").select(ROOM_STATE_COLUMNS).eq("id", roomId).maybeSingle();
-            if (!cancelled && currentRoom && revision === roomRevision) setRoom(currentRoom as RoomState);
-          })();
+          reconcileGame?.();
         });
 
       function applyPlayerChange({ new: row }: { new: Record<string, unknown> }) {
@@ -286,7 +306,7 @@ function PlayPage() {
           data: { roomCode: session.roomCode, sessionId: session.sessionId },
         });
         const receivedAt = Date.now();
-        if (!cancelled) void reconcileOwnPlayer?.();
+        if (!cancelled) reconcileGame?.();
         if (!cancelled && result.ok && typeof result.serverTimeMs === "number") {
           const offset = estimateServerClockOffset(sentAt, receivedAt, result.serverTimeMs);
           if (offset !== null) setServerOffsetMs(offset);
@@ -301,7 +321,6 @@ function PlayPage() {
     // Stable clock — always ticks while mounted. Used by the question read /
     // countdown logic; phone never plays background music.
     const tick = setInterval(() => setNow(Date.now()), 250);
-
 
     return () => {
       cancelled = true;
@@ -322,10 +341,7 @@ function PlayPage() {
     const sig = `${room.current_question_text}|${(room.dropped_indexes ?? []).join(",")}`;
     if (sig === lastDroppedSig.current) return;
     lastDroppedSig.current = sig;
-    if (
-      me.current_answer !== null &&
-      (room.dropped_indexes ?? []).includes(me.current_answer)
-    ) {
+    if (me.current_answer !== null && (room.dropped_indexes ?? []).includes(me.current_answer)) {
       Haptics.wrong();
       play("wrong");
       setEliminatedFlash(true);
@@ -385,7 +401,9 @@ function PlayPage() {
               Try again
             </button>
           </div>
-        ) : "Loading…"}
+        ) : (
+          "Loading…"
+        )}
       </main>
     );
   }
@@ -396,9 +414,7 @@ function PlayPage() {
   const paused = room.is_paused || hostStale;
   const isAudience = me?.is_audience ?? false;
 
-  const startMs = room.question_started_at
-    ? new Date(room.question_started_at).getTime()
-    : 0;
+  const startMs = room.question_started_at ? new Date(room.question_started_at).getTime() : 0;
   const readSecondsLeft = questionReadSecondsLeft(startMs, serverNow);
   const reading = readSecondsLeft > 0 && room.phase === "question";
   const remainingS = room.question_started_at
@@ -414,7 +430,7 @@ function PlayPage() {
   const myRankFromBottom = rankedAsc.findIndex((p) => p.session_id === me?.session_id);
   const iAmLast = myRankFromBottom === 0 && rankedAsc.length > 1;
   const leaderSessionId = rankedAsc.length ? rankedAsc[rankedAsc.length - 1].session_id : null;
-  const iAmLeader = leaderSessionId === me?.session_id;
+  const iAmLeader = Boolean(me?.session_id && leaderSessionId === me.session_id);
   const glitchActive =
     !!room.glitch_active_until && new Date(room.glitch_active_until).getTime() > serverNow;
   const buttonsScrambled = iAmLeader && glitchActive;
@@ -450,14 +466,14 @@ function PlayPage() {
   const pick = async (i: 0 | 1 | 2 | 3) => {
     if (!session || answerInFlight.current) return;
     answerInFlight.current = true;
+    setSavingAnswer(true);
     setAnswerError(false);
     // Re-picks allowed until time expires or the tile is auto-dropped.
     // First pick is preserved server-side for streak fairness.
 
     Haptics.tap();
     const correctIdx = room?.current_correct_index;
-    const isWrong =
-      typeof correctIdx === "number" && correctIdx >= 0 && i !== correctIdx;
+    const isWrong = typeof correctIdx === "number" && correctIdx >= 0 && i !== correctIdx;
     try {
       await lockFn({
         data: { roomCode: session.roomCode, sessionId: session.sessionId, answerIndex: i },
@@ -473,6 +489,7 @@ function PlayPage() {
       setAnswerError(true);
     } finally {
       answerInFlight.current = false;
+      setSavingAnswer(false);
     }
   };
 
@@ -512,15 +529,12 @@ function PlayPage() {
     }
   };
 
-
-
   return (
     <main className="relative h-[100dvh] overflow-hidden bg-gradient-to-b from-[oklch(0.32_0.07_275)] via-[oklch(0.28_0.06_280)] to-[oklch(0.32_0.07_275)] text-white">
       <HeartbeatBackground secondsLeft={room.phase === "question" ? remainingS : null} />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,oklch(0.7_0.18_295/0.25),transparent_65%)]" />
 
       <div className="relative mx-auto flex h-[100dvh] min-h-0 max-w-md flex-col gap-3 p-4">
-
         <header className="flex items-center justify-between gap-2 text-xs uppercase tracking-[0.25em] text-white/75">
           <span>Room {session.roomCode}</span>
           <AccessibilityToggle />
@@ -537,7 +551,10 @@ function PlayPage() {
         </header>
 
         {room.phase === "question" && answerError && (
-          <p role="alert" className="rounded-lg bg-rose-950 px-3 py-2 text-center text-sm text-white">
+          <p
+            role="alert"
+            className="rounded-lg bg-rose-950 px-3 py-2 text-center text-sm text-white"
+          >
             Answer not saved. Try again if time is left.
           </p>
         )}
@@ -564,9 +581,7 @@ function PlayPage() {
             </div>
             {!isAudience && (
               <div className="text-right">
-                <div className="text-[10px] uppercase tracking-[0.2em] text-white/75">
-                  Score
-                </div>
+                <div className="text-[10px] uppercase tracking-[0.2em] text-white/75">Score</div>
                 <div className="font-mono text-2xl font-black">{me?.score ?? 0}</div>
               </div>
             )}
@@ -592,7 +607,11 @@ function PlayPage() {
         </div>
 
         {isAudience ? (
-          <AudienceSoundboard roomCode={session.roomCode} nickname={session.nickname} sessionId={me?.session_id ?? ""} />
+          <AudienceSoundboard
+            roomCode={session.roomCode}
+            nickname={session.nickname}
+            sessionId={me?.session_id ?? ""}
+          />
         ) : room.phase === "ended" ? (
           me ? (
             <PlayerVictoryScreen
@@ -653,7 +672,8 @@ function PlayPage() {
                     ⚡ Blind 2× — risk it
                   </span>
                   <span className="text-[11px] leading-snug text-violet-100/75">
-                    Double your points next question — but the answers stay hidden until you lock one in. One use per game.
+                    Double your points next question — but the answers stay hidden until you lock
+                    one in. One use per game.
                   </span>
                 </button>
               )}
@@ -742,11 +762,22 @@ function PlayPage() {
                     <div className="min-h-0 flex-1">
                       <AnswerGrid
                         disabled={!!me?.current_answer_locked_at}
-                        labels={(room.current_answers ?? ["", "", "", ""]) as [string, string, string, string]}
+                        labels={
+                          (room.current_answers ?? ["", "", "", ""]) as [
+                            string,
+                            string,
+                            string,
+                            string,
+                          ]
+                        }
                         droppedIndexes={[]}
                         selectedIndex={me?.current_answer ?? null}
                         onPick={(i) => void pick(i)}
-                        letterOverrides={room.wildcard === "mirror" ? mirrorLetters(room.current_question_text) : undefined}
+                        letterOverrides={
+                          room.wildcard === "mirror"
+                            ? mirrorLetters(room.current_question_text)
+                            : undefined
+                        }
                       />
                     </div>
                   </>
@@ -755,15 +786,21 @@ function PlayPage() {
             ) : room.phase === "final_question" ? (
               <>
                 <div className="flex items-center justify-between rounded-2xl border-2 border-amber-300/60 bg-amber-500/10 px-4 py-2 backdrop-blur">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.3em] text-amber-300">★ Final · wagered {me?.final_wager ?? 0}</div>
+                  <div className="text-[10px] font-bold uppercase tracking-[0.3em] text-amber-300">
+                    ★ Final · wagered {me?.final_wager ?? 0}
+                  </div>
                   {remainingS !== null && (
-                    <div className="font-mono text-xl font-black text-amber-200">{Math.ceil(remainingS)}s</div>
+                    <div className="font-mono text-xl font-black text-amber-200">
+                      {Math.ceil(remainingS)}s
+                    </div>
                   )}
                 </div>
                 <div className="min-h-0 flex-1">
                   <AnswerGrid
                     disabled={false}
-                    labels={(room.current_answers ?? ["", "", "", ""]) as [string, string, string, string]}
+                    labels={
+                      (room.current_answers ?? ["", "", "", ""]) as [string, string, string, string]
+                    }
                     droppedIndexes={[]}
                     selectedIndex={me?.final_answer ?? null}
                     onPick={(i) => void pickFinal(i)}
@@ -776,11 +813,18 @@ function PlayPage() {
                   <div className="text-[10px] uppercase tracking-[0.4em] text-amber-300">
                     {me?.last_answer_correct ? "Correct!" : "Wrong"}
                   </div>
-                  <div className={`mt-2 font-mono text-5xl font-black ${(me?.current_round_score ?? 0) >= 0 ? "text-emerald-300" : "text-rose-300"}`}>
-                    {(me?.current_round_score ?? 0) > 0 ? "+" : ""}{me?.current_round_score ?? 0}
+                  <div
+                    className={`mt-2 font-mono text-5xl font-black ${(me?.current_round_score ?? 0) >= 0 ? "text-emerald-300" : "text-rose-300"}`}
+                  >
+                    {(me?.current_round_score ?? 0) > 0 ? "+" : ""}
+                    {me?.current_round_score ?? 0}
                   </div>
-                  <div className="mt-4 text-xs uppercase tracking-widest text-white/75">Final score</div>
-                  <div className="font-mono text-4xl font-black text-amber-200">{me?.score ?? 0}</div>
+                  <div className="mt-4 text-xs uppercase tracking-widest text-white/75">
+                    Final score
+                  </div>
+                  <div className="font-mono text-4xl font-black text-amber-200">
+                    {me?.score ?? 0}
+                  </div>
                   {room.current_explanation && room.current_explanation.trim().length > 0 && (
                     <div className="mt-5 rounded-3xl border-2 border-amber-300/60 bg-gradient-to-br from-amber-400/20 to-amber-600/10 p-5 text-left shadow-[0_10px_40px_-15px_rgba(251,191,36,0.5)] animate-scale-in">
                       <div className="text-xs font-bold uppercase tracking-[0.35em] text-amber-300">
@@ -874,34 +918,37 @@ function PlayPage() {
                         {label}
                       </div>
 
-                  {reading ? (
-                    <div className="font-mono text-xl font-black text-amber-300">
-                      {Math.ceil(readSecondsLeft)}
+                      {reading ? (
+                        <div className="font-mono text-xl font-black text-amber-300">
+                          {Math.ceil(readSecondsLeft)}
+                        </div>
+                      ) : remainingS !== null && room.phase === "question" ? (
+                        <div className="flex items-center gap-3">
+                          <PlayerPointsTicker
+                            remainingS={remainingS}
+                            totalS={room.question_duration_ms / 1000}
+                            lockedAt={me?.current_answer_locked_at ?? null}
+                            questionStartedAt={room.question_started_at}
+                            hasAnswer={
+                              me?.current_answer !== null && me?.current_answer !== undefined
+                            }
+                          />
+                          <div className="font-mono text-xl font-black text-white/75">
+                            {Math.ceil(remainingS)}s
+                          </div>
+                        </div>
+                      ) : null}
                     </div>
-                  ) : remainingS !== null && room.phase === "question" ? (
-                    <div className="flex items-center gap-3">
-                      <PlayerPointsTicker
-                        remainingS={remainingS}
-                        totalS={room.question_duration_ms / 1000}
-                        lockedAt={me?.current_answer_locked_at ?? null}
-                        questionStartedAt={room.question_started_at}
-                        hasAnswer={me?.current_answer !== null && me?.current_answer !== undefined}
-                      />
-                      <div className="font-mono text-xl font-black text-white/75">
-                        {Math.ceil(remainingS)}s
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
                   );
                 })()}
-
 
                 {/* Question text on phone — scroll internally if very long
                     so it never steals height from the answer tiles below. */}
                 {room.current_question_text && room.wildcard !== "roast" && (
                   <div className="max-h-[18vh] shrink-0 overflow-y-auto rounded-2xl border border-white/20 bg-white/10 px-4 py-2 text-center backdrop-blur">
-                    {room.wildcard === "blackout" && remainingS !== null && remainingS > Math.max(0, (room.question_duration_ms ?? 25000) / 1000 - 5) ? (
+                    {room.wildcard === "blackout" &&
+                    remainingS !== null &&
+                    remainingS > Math.max(0, (room.question_duration_ms ?? 25000) / 1000 - 5) ? (
                       <div className="text-sm font-black uppercase tracking-[0.3em] text-slate-200 animate-pulse">
                         🌑 Blackout · Listen
                       </div>
@@ -913,43 +960,43 @@ function PlayPage() {
                   </div>
                 )}
 
-
-                {/* LOCKED IN confirmation */}
-                {room.phase === "question" &&
-                  me?.current_answer !== null &&
-                  me?.current_answer !== undefined && (
-                    <div className="flex items-center justify-center gap-2 rounded-full border-2 border-emerald-400/70 bg-emerald-500/20 px-4 py-2 text-center font-bold text-emerald-100 shadow-[0_0_30px_oklch(0.7_0.2_150/0.4)] animate-scale-in">
-                      <span className="grid h-7 w-7 place-items-center rounded-full bg-emerald-400 font-display text-sm font-black text-emerald-950">
-                        {["A", "B", "C", "D"][me.current_answer]}
-                      </span>
-                      <span className="text-sm uppercase tracking-[0.2em]">
-                        ✓ Locked · {me?.nickname ?? session.nickname}
-                      </span>
-                    </div>
-                  )}
+                {room.phase === "question" && (
+                  <div
+                    role="status"
+                    className={`shrink-0 rounded-xl border px-4 py-2 text-center text-sm font-semibold ${
+                      me?.current_answer != null && !reading
+                        ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-100"
+                        : "border-white/15 bg-white/8 text-amber-100"
+                    }`}
+                  >
+                    {reading
+                      ? "Read the question"
+                      : savingAnswer
+                        ? "Saving your answer…"
+                        : remainingS === 0
+                          ? me?.current_answer != null
+                            ? "Answer saved · waiting for the reveal"
+                            : "Time’s up · waiting for the reveal"
+                          : me?.current_answer != null
+                            ? `Answer ${["A", "B", "C", "D"][me.current_answer]} saved · you can change it`
+                            : "Answer now · tap a choice"}
+                  </div>
+                )}
 
                 <div
                   className={`min-h-[42vh] flex-1 transition ${
                     buttonsScrambled ? "rotate-1 scale-[1.02] blur-sm" : ""
                   } ${reading ? "pointer-events-none opacity-50" : ""}`}
-                  style={
-                    buttonsScrambled
-                      ? { filter: "blur(8px) hue-rotate(80deg)" }
-                      : undefined
-                  }
+                  style={buttonsScrambled ? { filter: "blur(8px) hue-rotate(80deg)" } : undefined}
                 >
-
                   <AnswerGrid
-                    disabled={room.phase !== "question" || reading}
+                    disabled={room.phase !== "question" || reading || remainingS === 0}
                     labels={
-                      (room.current_answers ?? ["", "", "", ""]) as [
-                        string,
-                        string,
-                        string,
-                        string,
-                      ]
+                      (room.current_answers ?? ["", "", "", ""]) as [string, string, string, string]
                     }
-                    droppedIndexes={Array.from(new Set([...(room.dropped_indexes ?? []), ...wrongPicks]))}
+                    droppedIndexes={Array.from(
+                      new Set([...(room.dropped_indexes ?? []), ...wrongPicks]),
+                    )}
                     selectedIndex={me?.current_answer ?? null}
                     correctIndex={
                       typeof room.current_correct_index === "number" &&
@@ -958,7 +1005,11 @@ function PlayPage() {
                         : null
                     }
                     onPick={(i) => void pick(i)}
-                    letterOverrides={room.wildcard === "mirror" ? mirrorLetters(room.current_question_text) : undefined}
+                    letterOverrides={
+                      room.wildcard === "mirror"
+                        ? mirrorLetters(room.current_question_text)
+                        : undefined
+                    }
                   />
                 </div>
 
@@ -969,32 +1020,40 @@ function PlayPage() {
                     G̷L̷I̷T̷C̷H̷E̷D̷
                   </div>
                 )}
-                {room.phase === "reveal" && me && me.last_answer_correct !== null && me.last_answer_correct !== undefined && (
-                  <div
-                    className={`flex shrink-0 items-center justify-between gap-3 rounded-2xl border-2 px-3 py-2 backdrop-blur animate-scale-in ${
-                      me.last_answer_correct
-                        ? "border-emerald-400/70 bg-emerald-500/15 shadow-[0_0_30px_oklch(0.7_0.2_150/0.4)]"
-                        : "border-rose-400/70 bg-rose-500/15"
-                    }`}
-                  >
-                    <div>
-                      <div className={`text-[10px] font-black uppercase tracking-[0.35em] ${me.last_answer_correct ? "text-emerald-200" : "text-rose-200"}`}>
-                        {me.last_answer_correct ? "✓ Correct" : "✗ Wrong"}
+                {room.phase === "reveal" &&
+                  me &&
+                  me.last_answer_correct !== null &&
+                  me.last_answer_correct !== undefined && (
+                    <div
+                      className={`flex shrink-0 items-center justify-between gap-3 rounded-2xl border-2 px-3 py-2 backdrop-blur animate-scale-in ${
+                        me.last_answer_correct
+                          ? "border-emerald-400/70 bg-emerald-500/15 shadow-[0_0_30px_oklch(0.7_0.2_150/0.4)]"
+                          : "border-rose-400/70 bg-rose-500/15"
+                      }`}
+                    >
+                      <div>
+                        <div
+                          className={`text-[10px] font-black uppercase tracking-[0.35em] ${me.last_answer_correct ? "text-emerald-200" : "text-rose-200"}`}
+                        >
+                          {me.last_answer_correct ? "✓ Correct" : "✗ Wrong"}
+                        </div>
+                        <div className="mt-0.5 text-xs font-semibold text-foreground/85">
+                          {me.last_answer_correct ? "Nice lock-in." : "Shake it off."}
+                        </div>
                       </div>
-                      <div className="mt-0.5 text-xs font-semibold text-foreground/85">
-                        {me.last_answer_correct ? "Nice lock-in." : "Shake it off."}
+                      <div className="text-right leading-none">
+                        <div
+                          className={`font-mono text-2xl font-black ${(me.current_round_score ?? 0) > 0 ? "text-emerald-300" : "text-rose-300"}`}
+                        >
+                          {(me.current_round_score ?? 0) > 0 ? "+" : ""}
+                          {me.current_round_score ?? 0}
+                        </div>
+                        <div className="mt-0.5 text-[9px] font-bold uppercase tracking-[0.25em] text-white/75">
+                          score {me.score}
+                        </div>
                       </div>
                     </div>
-                    <div className="text-right leading-none">
-                      <div className={`font-mono text-2xl font-black ${(me.current_round_score ?? 0) > 0 ? "text-emerald-300" : "text-rose-300"}`}>
-                        {(me.current_round_score ?? 0) > 0 ? "+" : ""}{me.current_round_score ?? 0}
-                      </div>
-                      <div className="mt-0.5 text-[9px] font-bold uppercase tracking-[0.25em] text-white/75">
-                        score {me.score}
-                      </div>
-                    </div>
-                  </div>
-                )}
+                  )}
                 {/* "Next question incoming…" — only show when there's NO
                     explanation, otherwise the Did-you-know box already
                     covers the gap and the extra line wastes height. */}
@@ -1016,12 +1075,13 @@ function PlayPage() {
                       </div>
                     </div>
                   )}
-
               </>
             ) : room.phase === "asym_intro" ? (
               <div className="grid flex-1 place-items-center rounded-3xl border-2 border-fuchsia-400/60 bg-gradient-to-br from-fuchsia-600/20 via-black to-black p-6 text-center">
                 <div>
-                  <div className="text-[10px] font-black uppercase tracking-[0.4em] text-fuchsia-300">Special Round</div>
+                  <div className="text-[10px] font-black uppercase tracking-[0.4em] text-fuchsia-300">
+                    Special Round
+                  </div>
                   <div className="mt-3 font-display text-3xl font-black text-white">
                     {room.asym_format ? ASYM_LABELS[room.asym_format as AsymFormat] : "Special"}
                   </div>
@@ -1038,7 +1098,9 @@ function PlayPage() {
                 submissions={room.asym_submissions ?? {}}
                 endsAt={room.asym_phase_ends_at}
                 serverNow={serverNow}
-                submitFn={({ data }) => submitAsymEntryFn({ data: { ...data, sessionId: session.sessionId } })}
+                submitFn={({ data }) =>
+                  submitAsymEntryFn({ data: { ...data, sessionId: session.sessionId } })
+                }
               />
             ) : room.phase === "asym_vote" && room.asym_format ? (
               <AsymVoteForm
@@ -1052,13 +1114,19 @@ function PlayPage() {
                 serverNow={serverNow}
                 allPlayers={allPlayers}
                 roomCode={session.roomCode}
-                voteFn={({ data }) => submitAsymVoteFn({ data: { ...data, sessionId: session.sessionId } })}
+                voteFn={({ data }) =>
+                  submitAsymVoteFn({ data: { ...data, sessionId: session.sessionId } })
+                }
               />
             ) : room.phase === "asym_reveal" ? (
               <div className="grid flex-1 place-items-center rounded-3xl border border-fuchsia-400/40 bg-gradient-to-br from-fuchsia-600/15 via-black to-black p-6 text-center animate-scale-in">
                 <div>
-                  <div className="text-[10px] font-black uppercase tracking-[0.4em] text-fuchsia-300">Results</div>
-                  <div className="mt-3 text-base text-fuchsia-100/85">Look at the big screen 👀</div>
+                  <div className="text-[10px] font-black uppercase tracking-[0.4em] text-fuchsia-300">
+                    Results
+                  </div>
+                  <div className="mt-3 text-base text-fuchsia-100/85">
+                    Look at the big screen 👀
+                  </div>
                 </div>
               </div>
             ) : room.phase === "leaderboard" ? (
@@ -1067,8 +1135,12 @@ function PlayPage() {
                   <div className="text-[10px] font-bold uppercase tracking-[0.35em] text-amber-300/80">
                     Standings on TV
                   </div>
-                  <div className="mt-3 font-mono text-6xl font-black text-foreground">{me?.score ?? 0}</div>
-                  <div className="mt-1 text-[10px] font-bold uppercase tracking-[0.3em] text-white/75">your score</div>
+                  <div className="mt-3 font-mono text-6xl font-black text-foreground">
+                    {me?.score ?? 0}
+                  </div>
+                  <div className="mt-1 text-[10px] font-bold uppercase tracking-[0.3em] text-white/75">
+                    your score
+                  </div>
                   {(me?.streak_count ?? 0) >= 2 && (
                     <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-amber-300/15 px-3 py-1 text-sm font-bold text-amber-300">
                       🔥 {me?.streak_count} in a row
@@ -1080,7 +1152,11 @@ function PlayPage() {
                 </div>
               </div>
             ) : (
-              <LobbyWaitingCard nickname={me?.nickname ?? ""} avatarUrl={me?.avatar_url ?? null} playerCount={allPlayers.length} />
+              <LobbyWaitingCard
+                nickname={me?.nickname ?? ""}
+                avatarUrl={me?.avatar_url ?? null}
+                playerCount={allPlayers.length}
+              />
             )}
           </>
         )}
@@ -1090,8 +1166,12 @@ function PlayPage() {
       {eliminatedFlash && (
         <div className="pointer-events-none fixed inset-x-0 top-3 z-40 flex justify-center px-4 animate-scale-in">
           <div className="rounded-full border-2 border-rose-300 bg-rose-600/95 px-4 py-2 text-center shadow-[0_10px_30px_-10px_oklch(0.55_0.22_25/0.7)]">
-            <div className="text-sm font-black uppercase tracking-[0.25em] text-white">Answer eliminated</div>
-            <div className="text-[10px] font-semibold uppercase tracking-[0.3em] text-rose-100/90">Pick again — fast!</div>
+            <div className="text-sm font-black uppercase tracking-[0.25em] text-white">
+              Answer eliminated
+            </div>
+            <div className="text-[10px] font-semibold uppercase tracking-[0.3em] text-rose-100/90">
+              Pick again — fast!
+            </div>
           </div>
         </div>
       )}
@@ -1113,14 +1193,15 @@ function PlayPage() {
         </div>
       )}
 
-
       {paused && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-background/90 p-6 backdrop-blur">
           <div className="max-w-sm text-center">
             <div className="mx-auto grid h-14 w-14 animate-pulse place-items-center rounded-2xl bg-destructive/15 text-2xl">
               ⏸
             </div>
-            <h3 className="mt-4 text-2xl font-bold">Host disconnected</h3>
+            <h3 className="mt-4 text-2xl font-bold">
+              {hostStale ? "Reconnecting to the host" : "Game paused"}
+            </h3>
             <p className="mt-2 text-sm text-white/75">
               Waiting to resume… your score and place are saved.
             </p>
@@ -1160,19 +1241,13 @@ function PlayerPointsTicker({
   }
 
   const color =
-    points >= 500
-      ? "text-amber-300"
-      : points >= 150
-        ? "text-amber-400"
-        : "text-rose-400";
+    points >= 500 ? "text-amber-300" : points >= 150 ? "text-amber-400" : "text-rose-400";
   return (
     <div className="flex flex-col items-end leading-none">
       <div className="text-[8px] font-bold uppercase tracking-[0.3em] text-white/75">
         {hasAnswer ? "Locked" : "Lock now"}
       </div>
-      <div className={`font-mono text-2xl font-black tabular-nums ${color}`}>
-        {points}
-      </div>
+      <div className={`font-mono text-2xl font-black tabular-nums ${color}`}>{points}</div>
     </div>
   );
 }
@@ -1185,7 +1260,15 @@ const LOBBY_TIPS = [
   "Don't overthink. Trust your first guess.",
 ];
 
-function LobbyWaitingCard({ nickname, avatarUrl, playerCount }: { nickname: string; avatarUrl: string | null; playerCount: number }) {
+function LobbyWaitingCard({
+  nickname,
+  avatarUrl,
+  playerCount,
+}: {
+  nickname: string;
+  avatarUrl: string | null;
+  playerCount: number;
+}) {
   const [tipIdx, setTipIdx] = useState(0);
   useEffect(() => {
     const id = setInterval(() => setTipIdx((i) => (i + 1) % LOBBY_TIPS.length), 3800);
@@ -1197,7 +1280,11 @@ function LobbyWaitingCard({ nickname, avatarUrl, playerCount }: { nickname: stri
         <div className="relative">
           <div className="absolute -inset-2 rounded-full bg-amber-300/20 blur-xl animate-pulse" />
           {avatarUrl ? (
-            <img src={avatarUrl} alt="" className="relative h-20 w-20 rounded-full object-cover ring-2 ring-amber-300/60" />
+            <img
+              src={avatarUrl}
+              alt=""
+              className="relative h-20 w-20 rounded-full object-cover ring-2 ring-amber-300/60"
+            />
           ) : (
             <div className="relative grid h-20 w-20 place-items-center rounded-full bg-gradient-to-br from-amber-300 to-amber-500 text-2xl font-black text-black ring-2 ring-amber-300/60">
               {(nickname || "?").slice(0, 1).toUpperCase()}
@@ -1205,7 +1292,9 @@ function LobbyWaitingCard({ nickname, avatarUrl, playerCount }: { nickname: stri
           )}
         </div>
         <div>
-          <div className="text-[10px] font-bold uppercase tracking-[0.4em] text-amber-300">You're in</div>
+          <div className="text-[10px] font-bold uppercase tracking-[0.4em] text-amber-300">
+            You're in
+          </div>
           <div className="mt-1 text-2xl font-black text-foreground">{nickname || "Player"}</div>
         </div>
         <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-card/60 px-3 py-1 text-xs font-semibold text-white/75">
@@ -1213,10 +1302,12 @@ function LobbyWaitingCard({ nickname, avatarUrl, playerCount }: { nickname: stri
           {playerCount} {playerCount === 1 ? "player" : "players"} in the room
         </div>
         <div className="min-h-[2.5rem] max-w-xs px-2 text-sm text-white/75 transition-opacity">
-          <span key={tipIdx} className="inline-block animate-fade-in italic">"{LOBBY_TIPS[tipIdx]}"</span>
+          <span key={tipIdx} className="inline-block animate-fade-in italic">
+            "{LOBBY_TIPS[tipIdx]}"
+          </span>
         </div>
         <div className="text-[10px] uppercase tracking-[0.3em] text-amber-300/70 animate-pulse">
-          Waiting for host…
+          Waiting for the host to start
         </div>
       </div>
     </div>
@@ -1230,10 +1321,23 @@ function asymSecondsLeft(endsAt: string | null, serverNow: number): number {
   return Math.max(0, Math.ceil((Date.parse(endsAt) - serverNow) / 1000));
 }
 
-type AsymSub = { text?: string; choice?: "agree" | "disagree"; statements?: string[]; lieIndex?: number };
+type AsymSub = {
+  text?: string;
+  choice?: "agree" | "disagree";
+  statements?: string[];
+  lieIndex?: number;
+};
 
 function AsymSubmitForm({
-  fmt, prompt, sessionId, sourceSessionId, roomCode, submissions, endsAt, serverNow, submitFn,
+  fmt,
+  prompt,
+  sessionId,
+  sourceSessionId,
+  roomCode,
+  submissions,
+  endsAt,
+  serverNow,
+  submitFn,
 }: {
   fmt: AsymFormat;
   prompt: string;
@@ -1243,7 +1347,9 @@ function AsymSubmitForm({
   submissions: Record<string, AsymSub>;
   endsAt: string | null;
   serverNow: number;
-  submitFn: (args: { data: { roomCode: string; sessionId: string; payload: AsymSub } }) => Promise<unknown>;
+  submitFn: (args: {
+    data: { roomCode: string; sessionId: string; payload: AsymSub };
+  }) => Promise<unknown>;
 }) {
   const secs = asymSecondsLeft(endsAt, serverNow);
   const already = !!submissions[sessionId];
@@ -1284,7 +1390,9 @@ function AsymSubmitForm({
 
       {already ? (
         <div className="grid flex-1 place-items-center text-center">
-          <div className="text-sm font-bold uppercase tracking-[0.3em] text-emerald-300">✓ Locked in</div>
+          <div className="text-sm font-bold uppercase tracking-[0.3em] text-emerald-300">
+            ✓ Locked in
+          </div>
         </div>
       ) : spectator ? (
         <div className="grid flex-1 place-items-center text-center text-sm text-fuchsia-100/80">
@@ -1296,7 +1404,10 @@ function AsymSubmitForm({
             <button
               key={c}
               disabled={busy}
-              onClick={() => { setChoice(c); void send({ choice: c }); }}
+              onClick={() => {
+                setChoice(c);
+                void send({ choice: c });
+              }}
               className={`rounded-2xl border-2 px-4 py-5 font-display text-2xl font-black uppercase tracking-widest transition active:scale-[0.98] ${
                 choice === c
                   ? "border-fuchsia-300 bg-fuchsia-500/30 text-white"
@@ -1325,7 +1436,9 @@ function AsymSubmitForm({
               <button
                 onClick={() => setLieIndex(i)}
                 className={`shrink-0 rounded-lg border px-2 py-1 text-[10px] font-black uppercase tracking-wider ${
-                  lieIndex === i ? "border-rose-300 bg-rose-500/30 text-white" : "border-white/20 text-white/60"
+                  lieIndex === i
+                    ? "border-rose-300 bg-rose-500/30 text-white"
+                    : "border-white/20 text-white/60"
                 }`}
               >
                 Lie
@@ -1364,7 +1477,17 @@ function AsymSubmitForm({
 }
 
 function AsymVoteForm({
-  fmt, prompt, sessionId, sourceSessionId, submissions, votes, endsAt, serverNow, allPlayers, roomCode, voteFn,
+  fmt,
+  prompt,
+  sessionId,
+  sourceSessionId,
+  submissions,
+  votes,
+  endsAt,
+  serverNow,
+  allPlayers,
+  roomCode,
+  voteFn,
 }: {
   fmt: AsymFormat;
   prompt: string;
@@ -1376,7 +1499,9 @@ function AsymVoteForm({
   serverNow: number;
   allPlayers: LobbyPlayer[];
   roomCode: string;
-  voteFn: (args: { data: { roomCode: string; sessionId: string; vote: string | number } }) => Promise<unknown>;
+  voteFn: (args: {
+    data: { roomCode: string; sessionId: string; vote: string | number };
+  }) => Promise<unknown>;
 }) {
   const secs = asymSecondsLeft(endsAt, serverNow);
   const myVote = votes[sessionId];
@@ -1416,7 +1541,9 @@ function AsymVoteForm({
   return (
     <div className="flex flex-1 flex-col gap-3 rounded-3xl border-2 border-fuchsia-400/50 bg-gradient-to-br from-fuchsia-600/15 via-black to-black p-5">
       <div className="flex items-center justify-between">
-        <div className="text-[10px] font-black uppercase tracking-[0.35em] text-fuchsia-300">Vote</div>
+        <div className="text-[10px] font-black uppercase tracking-[0.35em] text-fuchsia-300">
+          Vote
+        </div>
         <div className="font-mono text-2xl font-black text-fuchsia-100">{secs}s</div>
       </div>
       <div className="rounded-2xl border border-fuchsia-300/30 bg-white/[0.04] p-3 text-sm font-bold text-white">
@@ -1457,5 +1584,3 @@ function AsymVoteForm({
     </div>
   );
 }
-
-

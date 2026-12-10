@@ -71,6 +71,10 @@ function JoinPage() {
 
   const [code, setCode] = useState(() => sanitizeCode(search.code ?? ""));
   const [nickname, setNickname] = useState("");
+  const [showCodeInput, setShowCodeInput] = useState(
+    () => sanitizeCode(search.code ?? "").length !== 4,
+  );
+  const [addPhoto, setAddPhoto] = useState(false);
   const joinInFlight = useRef(false);
   const selfieInFlight = useRef(false);
 
@@ -86,7 +90,7 @@ function JoinPage() {
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>("form");
   const [sessionId, setSessionId] = useState<string>("");
-  const [flash, setFlash] = useState(false);
+  const [playerId, setPlayerId] = useState("");
 
   useLobbyChatter();
 
@@ -99,9 +103,12 @@ function JoinPage() {
     e.preventDefault();
     if (joinInFlight.current) return;
     setError(null);
-    if (!canSubmit) {
-      setFlash(true);
-      window.setTimeout(() => setFlash(false), 1500);
+    if (!codeOk || !nickOk) {
+      setError(
+        codeOk
+          ? "Enter a nickname to join."
+          : "Enter the 4-letter room code from the host’s screen.",
+      );
       return;
     }
     joinInFlight.current = true;
@@ -113,13 +120,15 @@ function JoinPage() {
       });
       savePlayerSession({ sessionId: sid, roomCode: code, nickname: trimmedNickname });
       setSessionId(sid);
+      setPlayerId(result.playerId);
       // Preview the funny sound this player is locked into for the game.
       try {
-        playFunnySoundById((result as { funnySoundId?: string | null }).funnySoundId, sid);
+        playFunnySoundById(result.funnySoundId, result.playerId);
       } catch {
         /* Sound preview is non-critical; never block joining. */
       }
-      setStep("consent");
+      if (addPhoto) setStep("consent");
+      else void navigate({ to: "/play" });
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -129,10 +138,10 @@ function JoinPage() {
   }
 
   async function handleSelfie(blob: Blob) {
-    if (selfieInFlight.current) return;
+    if (selfieInFlight.current || !playerId) return;
     selfieInFlight.current = true;
     try {
-      const path = `${code}/${sessionId}-${Date.now()}.jpg`;
+      const path = `${code}/${playerId}-${Date.now()}.jpg`;
       const { error: upErr } = await supabase.storage
         .from("avatars")
         .upload(path, blob, { contentType: "image/jpeg" });
@@ -180,31 +189,50 @@ function JoinPage() {
               </span>
             </h1>
             <p className="mt-2 text-sm text-amber-100/70">
-              Enter the 4-letter code shown on the TV.
+              {showCodeInput
+                ? "Enter the room code from the host’s screen."
+                : "Pick the name you want on the scoreboard."}
             </p>
 
-            <form onSubmit={handleJoin} className="mt-8 flex flex-col gap-5">
-              <div>
-                <label
-                  htmlFor="join-room-code"
-                  className="mb-2 block text-xs uppercase tracking-[0.2em] text-amber-200/70"
-                >
-                  Room code
-                </label>
-                <input
-                  id="join-room-code"
-                  value={code}
-                  onChange={(e) => setCode(sanitizeCode(e.target.value))}
-                  onInput={(e) => setCode(sanitizeCode((e.target as HTMLInputElement).value))}
-                  inputMode="text"
-                  autoCapitalize="characters"
-                  autoComplete="off"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  placeholder="ABCD"
-                  className="w-full rounded-2xl border border-amber-300/30 bg-black/30 px-5 py-5 text-center font-mono text-4xl font-black tracking-[0.4em] text-amber-100 placeholder:text-amber-200/30 outline-none focus:border-amber-300"
-                />
-              </div>
+            <form onSubmit={handleJoin} className="mt-6 flex flex-col gap-5" aria-busy={submitting}>
+              {showCodeInput ? (
+                <div>
+                  <label
+                    htmlFor="join-room-code"
+                    className="mb-2 block text-xs uppercase tracking-[0.2em] text-amber-200/70"
+                  >
+                    Room code
+                  </label>
+                  <input
+                    id="join-room-code"
+                    value={code}
+                    onChange={(e) => setCode(sanitizeCode(e.target.value))}
+                    inputMode="text"
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    placeholder="ABCD"
+                    className="w-full rounded-2xl border border-amber-300/30 bg-black/30 px-5 py-5 text-center font-mono text-4xl font-black tracking-[0.4em] text-amber-100 placeholder:text-amber-200/30 outline-none focus:border-amber-300"
+                  />
+                </div>
+              ) : (
+                <div className="flex items-center justify-between rounded-2xl border border-amber-300/25 bg-amber-300/10 px-4">
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm text-amber-100/75">Room</span>
+                    <span className="font-mono text-xl font-black tracking-widest text-amber-100">
+                      {code}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowCodeInput(true)}
+                    className="min-h-11 px-2 text-sm font-semibold text-amber-200 hover:text-white"
+                  >
+                    Change
+                  </button>
+                </div>
+              )}
               <div>
                 <label
                   htmlFor="join-nickname"
@@ -216,7 +244,6 @@ function JoinPage() {
                   id="join-nickname"
                   value={nickname}
                   onChange={(e) => setNickname(e.target.value.slice(0, 20))}
-                  onInput={(e) => setNickname((e.target as HTMLInputElement).value.slice(0, 20))}
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck={false}
@@ -225,20 +252,15 @@ function JoinPage() {
                 />
               </div>
 
-              <div
-                className={`flex items-center justify-between rounded-xl border px-4 py-3 text-xs font-mono transition ${
-                  flash && !canSubmit
-                    ? "animate-pulse border-rose-400/60 bg-rose-500/10"
-                    : "border-amber-300/20 bg-white/5"
-                }`}
-              >
-                <span className={codeOk ? "text-emerald-300" : "text-amber-200/60"}>
-                  Code: {code.length}/4 {codeOk ? "✓" : ""}
-                </span>
-                <span className={nickOk ? "text-emerald-300" : "text-amber-200/60"}>
-                  Nickname: {trimmedNickname.length}/20 {nickOk ? "✓" : ""}
-                </span>
-              </div>
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-1 text-sm text-amber-100/80">
+                <input
+                  type="checkbox"
+                  checked={addPhoto}
+                  onChange={(event) => setAddPhoto(event.target.checked)}
+                  className="size-5 shrink-0 accent-amber-300"
+                />
+                Add a profile photo <span className="text-amber-100/55">(optional)</span>
+              </label>
 
               {error && (
                 <div
@@ -257,11 +279,10 @@ function JoinPage() {
                     : "bg-white/10 text-amber-100/40"
                 }`}
               >
-                {submitting ? "Joining…" : canSubmit ? "Next" : "Fill both fields"}
+                {submitting ? "Joining…" : "Join game"}
               </button>
             </form>
             <div className="mt-6 text-center text-xs text-amber-100/60">
-              All player slots full?{" "}
               <button
                 type="button"
                 onClick={() => navigate({ to: "/audience", search: { code: code || undefined } })}
@@ -275,7 +296,7 @@ function JoinPage() {
           <div className="my-auto rounded-3xl border border-amber-300/20 bg-white/5 p-6 shadow-[0_20px_60px_-20px_rgba(0,0,0,0.6)] backdrop-blur">
             <h1 className="font-display text-3xl font-black tracking-tight">
               <span className="bg-gradient-to-b from-amber-200 via-amber-300 to-amber-500 bg-clip-text text-transparent">
-                Quick heads up
+                Add a profile photo
               </span>
             </h1>
             <p className="mt-4 text-sm leading-relaxed text-amber-100/80">
