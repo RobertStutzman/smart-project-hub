@@ -41,8 +41,6 @@ const NAMES = [
   "Tango",
 ];
 
-type Mode = "smart" | "random" | "wrong";
-
 type BotState = "joining" | "lobby" | "thinking" | "locked" | "reveal" | "error";
 
 type Bot = {
@@ -64,28 +62,25 @@ function DevPage() {
   const [roomId, setRoomId] = useState<string>("");
   const [roomPhase, setRoomPhase] = useState<string>("");
   const [count, setCount] = useState(4);
-  const [mode, setMode] = useState<Mode>("smart");
   const [delay, setDelay] = useState(1200);
   const [bots, setBots] = useState<Bot[]>([]);
   const botsRef = useRef<Bot[]>([]);
   const roomStateRef = useRef<unknown>(null);
   const qaRef = useRef<QAPanelRef | null>(null);
-  const lastQRef = useRef<string>("");
-  const modeRef = useRef<Mode>(mode);
+  const questionRef = useRef("");
+  const botAttemptsRef = useRef(new Map<string, { dueAt: number; submitted: boolean }>());
   const delayRef = useRef<number>(delay);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
   const newRoom = useCallback(() => {
     setBots([]);
-    lastQRef.current = "";
+    questionRef.current = "";
+    botAttemptsRef.current.clear();
     setRoomCode("");
     setRoomId("");
     iframeRef.current?.contentWindow?.postMessage({ type: "parent:new-room" }, "*");
   }, []);
 
-  useEffect(() => {
-    modeRef.current = mode;
-  }, [mode]);
   useEffect(() => {
     delayRef.current = delay;
   }, [delay]);
@@ -135,7 +130,8 @@ function DevPage() {
       if (!roomCode) return;
       const target = typeof n === "number" ? n : count;
       setBots([]);
-      lastQRef.current = "";
+      questionRef.current = "";
+      botAttemptsRef.current.clear();
       for (let i = 0; i < target; i++) {
         await spawnBot(i);
       }
@@ -149,71 +145,103 @@ function DevPage() {
 
   const stopAll = useCallback(() => {
     setBots([]);
-    lastQRef.current = "";
+    questionRef.current = "";
+    botAttemptsRef.current.clear();
   }, []);
 
   // Watch room phase and drive bot answers
   useEffect(() => {
     if (!roomId || bots.length === 0) return;
 
+    let disposed = false;
+    let reading = false;
     async function tick() {
-      const { data: room } = await supabase
-        .from("rooms")
-        .select("phase, current_question_id, current_correct_index, dropped_indexes")
-        .eq("id", roomId)
-        .maybeSingle();
-      if (!room) return;
-      roomStateRef.current = room;
-      setRoomPhase(room.phase ?? "");
+      if (disposed || reading) return;
+      reading = true;
+      try {
+        const { data: room } = await supabase
+          .from("rooms")
+          .select(
+            "phase, current_question_id, question_started_at, question_duration_ms, dropped_indexes",
+          )
+          .eq("id", roomId)
+          .maybeSingle();
+        if (disposed || !room) return;
+        roomStateRef.current = room;
+        setRoomPhase(room.phase ?? "");
 
-      if (
-        room.phase === "question" &&
-        room.current_question_id &&
-        room.current_question_id !== lastQRef.current
-      ) {
-        lastQRef.current = room.current_question_id;
-        const correct = room.current_correct_index ?? 0;
-        const dropped = (room.dropped_indexes ?? []) as number[];
-        const currentMode = modeRef.current;
-        const currentDelay = delayRef.current;
-
-        for (const bot of botsRef.current) {
-          if (bot.state === "error") continue;
-          updateBot(bot.key, { state: "thinking", pick: null });
-
-          let pick: number;
-          if (currentMode === "smart") {
-            pick = correct;
-          } else if (currentMode === "wrong") {
-            const wrongs = [0, 1, 2, 3].filter((i) => i !== correct && !dropped.includes(i));
-            pick = wrongs[Math.floor(Math.random() * wrongs.length)] ?? correct;
-          } else {
-            const opts = [0, 1, 2, 3].filter((i) => !dropped.includes(i));
-            pick = opts[Math.floor(Math.random() * opts.length)] ?? 0;
+        const roundKey =
+          room.phase === "question" && room.question_started_at
+            ? `${roomId}:${room.current_question_id ?? ""}:${room.question_started_at}`
+            : "";
+        if (!roundKey) {
+          if (questionRef.current && (room.phase === "lobby" || room.phase === "reveal")) {
+            questionRef.current = "";
+            botAttemptsRef.current.clear();
+            for (const bot of botsRef.current) {
+              if (!bot.playerId || bot.state === "error") continue;
+              updateBot(
+                bot.key,
+                room.phase === "lobby"
+                  ? { state: "lobby", pick: null, error: undefined }
+                  : { state: "reveal" },
+              );
+            }
           }
-          const wait = Math.max(50, currentDelay + Math.random() * 800 - 400);
-          const b = bot;
-          window.setTimeout(() => {
-            lockFn({
-              data: { roomCode, sessionId: b.sessionId, answerIndex: pick },
+          return;
+        }
+
+        if (roundKey !== questionRef.current) {
+          questionRef.current = roundKey;
+          botAttemptsRef.current.clear();
+        }
+        const opensAt = Date.parse(room.question_started_at!);
+        const closesAt = opensAt + (room.question_duration_ms ?? 20_000);
+        const now = Date.now();
+        if (!Number.isFinite(opensAt) || now >= closesAt - 350) return;
+        const choices = [0, 1, 2, 3].filter((index) => !room.dropped_indexes?.includes(index));
+        if (choices.length === 0) return;
+
+        for (const bot of botsRef.current) {
+          if (!bot.playerId) continue;
+          let attempt = botAttemptsRef.current.get(bot.key);
+          if (!attempt) {
+            const delayMs = Math.max(250, delayRef.current + Math.random() * 800 - 400);
+            attempt = { dueAt: Math.min(opensAt + delayMs, closesAt - 1_000), submitted: false };
+            botAttemptsRef.current.set(bot.key, attempt);
+            updateBot(bot.key, { state: "thinking", pick: null, error: undefined });
+          }
+          if (attempt.submitted || now < Math.max(opensAt + 200, attempt.dueAt)) continue;
+
+          attempt.submitted = true;
+          const pick = choices[Math.floor(Math.random() * choices.length)];
+          const currentAttempt = attempt;
+          void lockFn({ data: { roomCode, sessionId: bot.sessionId, answerIndex: pick } })
+            .then(() => {
+              if (botAttemptsRef.current.get(bot.key) === currentAttempt) {
+                updateBot(bot.key, { state: "locked", pick });
+              }
             })
-              .then(() => updateBot(b.key, { state: "locked", pick }))
-              .catch((e) => updateBot(b.key, { state: "error", error: (e as Error).message }));
-          }, wait);
+            .catch((error: unknown) => {
+              if (botAttemptsRef.current.get(bot.key) !== currentAttempt) return;
+              const message = error instanceof Error ? error.message : "Could not save answer";
+              if (
+                message === "Read the question first" ||
+                message === "That answer was eliminated"
+              ) {
+                currentAttempt.submitted = false;
+                return;
+              }
+              updateBot(bot.key, { state: "error", error: message });
+            });
         }
-      } else if (room.phase === "reveal") {
-        for (const bot of botsRef.current) {
-          if (bot.state !== "error") updateBot(bot.key, { state: "reveal" });
-        }
-      } else if (room.phase === "lobby") {
-        lastQRef.current = "";
-        for (const bot of botsRef.current) {
-          if (bot.state !== "error") updateBot(bot.key, { state: "lobby", pick: null });
-        }
+      } finally {
+        reading = false;
       }
     }
 
     void tick();
+    const answerInterval = setInterval(() => void tick(), 750);
     const channel = supabase
       .channel(`dev-rig-${roomId}`)
       .on(
@@ -238,7 +266,9 @@ function DevPage() {
     }, 2000);
 
     return () => {
+      disposed = true;
       void supabase.removeChannel(channel);
+      clearInterval(answerInterval);
       clearInterval(scoreInterval);
     };
   }, [roomId, bots.length, lockFn, roomCode, updateBot]);
@@ -267,18 +297,6 @@ function DevPage() {
               onChange={(e) => setCount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
               className="w-14 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 outline-none focus:border-zinc-500"
             />
-          </label>
-          <label className="flex items-center gap-1">
-            <span className="text-zinc-400">Mode</span>
-            <select
-              value={mode}
-              onChange={(e) => setMode(e.target.value as Mode)}
-              className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 outline-none focus:border-zinc-500"
-            >
-              <option value="smart">smart</option>
-              <option value="random">random</option>
-              <option value="wrong">wrong</option>
-            </select>
           </label>
           <label className="flex items-center gap-1">
             <span className="text-zinc-400">Delay</span>
@@ -355,7 +373,8 @@ function DevPage() {
             )}
           </div>
           <div className="border-t border-zinc-800 px-3 py-2 text-[10px] text-zinc-500">
-            Drive the game from the host view on the left. Bots react in real time.
+            Drive the game from the host view. Bots pick a random available answer once voting
+            opens.
           </div>
         </aside>
 
@@ -379,8 +398,6 @@ function DevPage() {
   );
 }
 
-// Trailing helper unchanged below
-
 function BotRow({ bot }: { bot: Bot }) {
   const dot =
     bot.state === "error"
@@ -396,7 +413,7 @@ function BotRow({ bot }: { bot: Bot }) {
               : "bg-zinc-500";
   const letters = ["A", "B", "C", "D"];
   return (
-    <li className="flex items-center gap-2 px-3 py-2 text-xs">
+    <li className="flex flex-wrap items-center gap-2 px-3 py-2 text-xs">
       <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${dot}`} />
       <span className="min-w-0 flex-1 truncate font-medium">{bot.name}</span>
       <span className="font-mono text-[10px] uppercase text-zinc-500">{bot.state}</span>
@@ -404,6 +421,7 @@ function BotRow({ bot }: { bot: Bot }) {
         {bot.pick !== null ? letters[bot.pick] : "–"}
       </span>
       <span className="w-10 text-right font-mono text-zinc-200">{bot.score}</span>
+      {bot.error && <p className="w-full pl-4 text-xs text-red-300">{bot.error}</p>}
     </li>
   );
 }
