@@ -2,7 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { joinRoom } from "@/lib/rooms.functions";
-import { lockAnswer } from "@/lib/game.functions";
+import { lockAnswer, lockFinalAnswer, submitWager } from "@/lib/game.functions";
+import { emitDebug } from "@/lib/debug-bus";
 import { supabase } from "@/integrations/supabase/client";
 import { newId } from "@/lib/player-session";
 import { QAPanel, type QAPanelRef } from "@/components/dev/QAPanel";
@@ -41,10 +42,11 @@ const NAMES = [
   "Tango",
 ];
 
-type BotState = "joining" | "lobby" | "thinking" | "locked" | "reveal" | "error";
+type BotState = "joining" | "lobby" | "thinking" | "locked" | "wagered" | "reveal" | "error";
 
 type Bot = {
   playerId?: string;
+  playerKey?: string;
   key: string;
   name: string;
   sessionId: string;
@@ -57,6 +59,8 @@ type Bot = {
 function DevPage() {
   const joinFn = useServerFn(joinRoom);
   const lockFn = useServerFn(lockAnswer);
+  const wagerFn = useServerFn(submitWager);
+  const lockFinalFn = useServerFn(lockFinalAnswer);
 
   const [roomCode, setRoomCode] = useState<string>("");
   const [roomId, setRoomId] = useState<string>("");
@@ -162,7 +166,7 @@ function DevPage() {
         const { data: room } = await supabase
           .from("rooms")
           .select(
-            "phase, current_question_id, question_started_at, question_duration_ms, dropped_indexes",
+            "phase, round_number, current_question_id, question_started_at, question_duration_ms, dropped_indexes, sudden_death_session_ids",
           )
           .eq("id", roomId)
           .maybeSingle();
@@ -170,19 +174,23 @@ function DevPage() {
         roomStateRef.current = room;
         setRoomPhase(room.phase ?? "");
 
-        const roundKey =
-          room.phase === "question" && room.question_started_at
-            ? `${roomId}:${room.current_question_id ?? ""}:${room.question_started_at}`
-            : "";
-        if (!roundKey) {
-          if (questionRef.current && (room.phase === "lobby" || room.phase === "reveal")) {
+        const phase = room.phase;
+        const wagering = phase === "final_wager";
+        const final = phase === "final_question";
+        const tiebreaker = phase === "sudden_death";
+        const takingAnswers = phase === "question" || final || tiebreaker;
+        if (!wagering && (!takingAnswers || !room.question_started_at)) {
+          if (
+            questionRef.current &&
+            (phase === "lobby" || phase === "reveal" || phase === "final_reveal")
+          ) {
             questionRef.current = "";
             botAttemptsRef.current.clear();
             for (const bot of botsRef.current) {
               if (!bot.playerId || bot.state === "error") continue;
               updateBot(
                 bot.key,
-                room.phase === "lobby"
+                phase === "lobby"
                   ? { state: "lobby", pick: null, error: undefined }
                   : { state: "reveal" },
               );
@@ -191,19 +199,26 @@ function DevPage() {
           return;
         }
 
+        const roundKey = `${roomId}:${phase}:${room.current_question_id ?? ""}:${room.question_started_at ?? ""}`;
+        const now = Date.now();
         if (roundKey !== questionRef.current) {
           questionRef.current = roundKey;
           botAttemptsRef.current.clear();
         }
-        const opensAt = Date.parse(room.question_started_at!);
+        const opensAt = wagering ? now : Date.parse(room.question_started_at!);
         const closesAt = opensAt + (room.question_duration_ms ?? 20_000);
-        const now = Date.now();
         if (!Number.isFinite(opensAt) || now >= closesAt - 350) return;
-        const choices = [0, 1, 2, 3].filter((index) => !room.dropped_indexes?.includes(index));
+        const choices = [0, 1, 2, 3].filter(
+          (index) => phase !== "question" || !room.dropped_indexes?.includes(index),
+        );
         if (choices.length === 0) return;
 
         for (const bot of botsRef.current) {
           if (!bot.playerId) continue;
+          if (
+            tiebreaker &&
+            !(bot.playerKey && room.sudden_death_session_ids?.includes(bot.playerKey))
+          ) continue;
           let attempt = botAttemptsRef.current.get(bot.key);
           if (!attempt) {
             const delayMs = Math.max(250, delayRef.current + Math.random() * 800 - 400);
@@ -211,24 +226,34 @@ function DevPage() {
             botAttemptsRef.current.set(bot.key, attempt);
             updateBot(bot.key, { state: "thinking", pick: null, error: undefined });
           }
-          if (attempt.submitted || now < Math.max(opensAt + 200, attempt.dueAt)) continue;
+          if (attempt.submitted || now < attempt.dueAt || (!wagering && now < opensAt + 200)) {
+            continue;
+          }
 
           attempt.submitted = true;
-          const pick = choices[Math.floor(Math.random() * choices.length)];
           const currentAttempt = attempt;
-          void lockFn({ data: { roomCode, sessionId: bot.sessionId, answerIndex: pick } })
+          const identity = { roomCode, sessionId: bot.sessionId };
+          const pick = choices[Math.floor(Math.random() * choices.length)];
+          const wager = Math.floor(bot.score * (0.25 + Math.random() * 0.35));
+          const submit = wagering
+            ? wagerFn({ data: { ...identity, wager } })
+            : (final ? lockFinalFn : lockFn)({ data: { ...identity, answerIndex: pick } });
+          void submit
             .then(() => {
-              if (botAttemptsRef.current.get(bot.key) === currentAttempt) {
-                updateBot(bot.key, { state: "locked", pick });
-              }
+              if (botAttemptsRef.current.get(bot.key) !== currentAttempt) return;
+              updateBot(bot.key, { state: wagering ? "wagered" : "locked", pick: wagering ? null : pick });
+              emitDebug({
+                type: "bot.action",
+                bot: bot.name,
+                phase,
+                roundNumber: room.round_number ?? 0,
+                ...(wagering ? { wager } : {}),
+              });
             })
             .catch((error: unknown) => {
               if (botAttemptsRef.current.get(bot.key) !== currentAttempt) return;
               const message = error instanceof Error ? error.message : "Could not save answer";
-              if (
-                message === "Read the question first" ||
-                message === "That answer was eliminated"
-              ) {
+              if (message === "Read the question first" || message === "That answer was eliminated") {
                 currentAttempt.submitted = false;
                 return;
               }
@@ -257,12 +282,17 @@ function DevPage() {
       if (ids.length === 0) return;
       const { data } = await supabase
         .from("players")
-        .select("id, score")
+        .select("id, score, session_id")
         .eq("room_id", roomId)
         .in("id", ids);
       if (!data) return;
-      const map = new Map(data.map((p) => [p.id, p.score]));
-      setBots((prev) => prev.map((b) => ({ ...b, score: map.get(b.playerId ?? "") ?? b.score })));
+      const byId = new Map(data.map((player) => [player.id, player]));
+      setBots((prev) =>
+        prev.map((bot) => {
+          const player = byId.get(bot.playerId ?? "");
+          return player ? { ...bot, score: player.score, playerKey: player.session_id } : bot;
+        }),
+      );
     }, 2000);
 
     return () => {
@@ -271,7 +301,7 @@ function DevPage() {
       clearInterval(answerInterval);
       clearInterval(scoreInterval);
     };
-  }, [roomId, bots.length, lockFn, roomCode, updateBot]);
+  }, [roomId, bots.length, lockFn, lockFinalFn, wagerFn, roomCode, updateBot]);
 
   const ready = roomCode.length === 4;
 

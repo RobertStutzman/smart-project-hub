@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { emitDebug } from "@/lib/debug-bus";
 import { readHostGamePlayers } from "@/lib/rooms.functions";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -788,7 +789,11 @@ export function HostGameStage({ room }: Props) {
       if (completedQuestionNumber >= FINAL_ROUND_NUMBER) {
         startFinalRoundFn({
           data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId },
-        }).catch(() => {});
+        })
+          .then(({ questionId, difficulty }) => {
+            emitDebug({ type: "final.question", questionId, difficulty });
+          })
+          .catch(() => toast.error("Could not load the final question."));
       } else {
         nextQuestionFn({
           data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId },
@@ -1795,7 +1800,11 @@ export function HostGameStage({ room }: Props) {
           secondsLeft={remainingS}
           totalS={totalS}
           phase="question"
-          players={livePlayers}
+          players={livePlayers.map((player) => ({
+            ...player,
+            current_answer: player.final_answer,
+          }))}
+          timerScope="final"
           mediaUrl={(state as { current_media_url?: string | null }).current_media_url ?? null}
           mediaType={(state as { current_media_type?: string | null }).current_media_type ?? null}
           category={state.current_category}

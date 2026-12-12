@@ -875,42 +875,40 @@ export const startFinalRound = createServerFn({ method: "POST" })
       await supabaseAdmin.from("players").update({ comeback_bonus: true }).in("id", bottomIds);
     }
 
-    // Pick a fresh question (prefer same category; fall back to any)
     const { data: used } = await supabaseAdmin
       .from("room_questions")
       .select("question_id")
       .eq("room_id", room.id)
-      .order("asked_at", { ascending: true });
-    const RECENT_USED_CAP = 60;
-    const usedIds = (used ?? []).map((r) => r.question_id).slice(-RECENT_USED_CAP);
+      .order("asked_at", { ascending: false })
+      .limit(60);
+    const usedIds = (used ?? []).map((r) => r.question_id);
+    const { data: lastQuestion } = usedIds.length
+      ? await supabaseAdmin.from("questions").select("category").eq("id", usedIds[0]).maybeSingle()
+      : { data: null };
+    const previous = lastQuestion?.category;
+    const enabled = room.enabled_categories ?? [];
+    const hard = ["impossible", "hard"];
 
-    let q: {
-      id: string;
-      question_text: string;
-      correct_answer: string;
-      wrong_1: string;
-      wrong_2: string;
-      wrong_3: string;
-      category?: string | null;
-    } | null = null;
-    // Fallback chain for the final round — TRUE hard/impossible only.
-    //   1. impossible/hard in current category
-    //   2. impossible/hard in any category
-    //   3. any question (last resort if pool is empty)
-    const attempts: Array<{ difficulties: string[] | null; useCategory: boolean }> = [
-      { difficulties: ["impossible", "hard"], useCategory: true },
-      { difficulties: ["impossible", "hard"], useCategory: false },
-      { difficulties: null, useCategory: false },
-    ];
-    for (const attempt of attempts) {
+    let q: import("@/integrations/supabase/types").Tables<"questions"> | undefined;
+    const pools = enabled.length && !room.custom_pack_id ? [enabled, []] : [enabled];
+    const attempts = [hard, null].flatMap((difficulties) =>
+      pools.flatMap((categories) =>
+        (previous ? [previous, null] : [null]).map((exclude) => ({
+          difficulties,
+          categories,
+          exclude,
+        })),
+      ),
+    );
+    for (const { difficulties, categories, exclude } of attempts) {
       let qQuery = supabaseAdmin.from("questions").select("*");
-      const enabled = (room as { enabled_categories?: string[] | null }).enabled_categories;
-      if (attempt.useCategory && enabled && enabled.length > 0)
-        qQuery = qQuery.in("category", enabled);
+      if (categories.length > 0) qQuery = qQuery.in("category", categories);
+      if (!room.custom_pack_id) qQuery = qQuery.not("category", "like", "\\_\\_custom\\_\\_%");
+      if (exclude) qQuery = qQuery.neq("category", exclude);
       qQuery = qQuery.neq("category", "Adults Only");
-      if (!room.enabled_categories?.includes("Kids")) qQuery = qQuery.neq("category", "Kids");
+      if (!enabled.includes("Kids")) qQuery = qQuery.neq("category", "Kids");
       qQuery = qQuery.in("content_rating", ["pg", "pg13"]);
-      if (attempt.difficulties) qQuery = qQuery.in("difficulty", attempt.difficulties);
+      if (difficulties) qQuery = qQuery.in("difficulty", difficulties);
       if (usedIds.length > 0) qQuery = qQuery.not("id", "in", `(${usedIds.join(",")})`);
 
       // Global rotation: least-used first, then oldest-used.
@@ -920,11 +918,9 @@ export const startFinalRound = createServerFn({ method: "POST" })
         .limit(12);
       if (candidates && candidates.length > 0) {
         // Weight 'impossible' 2x over 'hard' when both are in the pool
-        const weighted: typeof candidates = [];
-        for (const c of candidates) {
-          weighted.push(c);
-          if ((c as { difficulty?: string }).difficulty === "impossible") weighted.push(c);
-        }
+        const weighted = candidates.flatMap((candidate) =>
+          candidate.difficulty === "impossible" ? [candidate, candidate] : [candidate],
+        );
         q = weighted[Math.floor(Math.random() * weighted.length)];
         break;
       }
@@ -983,7 +979,7 @@ export const startFinalRound = createServerFn({ method: "POST" })
       .eq("id", room.id);
     if (error) throw new Error(error.message);
 
-    return { ok: true, questionId: q.id };
+    return { ok: true, questionId: q.id, difficulty: q.difficulty };
   });
 
 export const submitWager = createServerFn({ method: "POST" })

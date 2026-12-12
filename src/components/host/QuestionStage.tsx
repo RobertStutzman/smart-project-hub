@@ -22,6 +22,7 @@ type Props = {
   correctIndex: number | null; // null until reveal
   secondsLeft: number;
   totalS?: number;
+  timerScope?: "question" | "final";
   readSecondsLeft?: number; // >0 while in the read window
   players: Player[];
   phase: "question" | "reveal";
@@ -48,6 +49,7 @@ export const QuestionStage = memo(function QuestionStage({
   correctIndex,
   secondsLeft,
   totalS = 25,
+  timerScope = "question",
   readSecondsLeft = 0,
   players,
   phase,
@@ -86,7 +88,7 @@ export const QuestionStage = memo(function QuestionStage({
       questionNumber: questionNumber ?? null,
       category: category ?? null,
     });
-    emitDebug({ type: "timer.start", scope: "question", durationS: totalS });
+    emitDebug({ type: "timer.start", scope: timerScope, durationS: totalS });
     const startedAt = localStartRef.current?.startedAt ?? performance.now();
     const id = window.setInterval(() => {
       forceTick((n) => n + 1);
@@ -96,7 +98,7 @@ export const QuestionStage = memo(function QuestionStage({
       }
     }, 100);
     return () => window.clearInterval(id);
-  }, [phase, questionKey, questionNumber, category, totalS]);
+  }, [phase, questionKey, questionNumber, category, totalS, timerScope]);
 
   const localReadSecondsLeft =
     phase === "question"

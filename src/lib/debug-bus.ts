@@ -24,6 +24,7 @@ export type DebugEvent =
   | { type: "tts.speak"; preset?: string; text: string }
   | { type: "drop.answer"; index: number; questionKey?: string }
   | { type: "final.question"; difficulty: string | null; questionId: string | null }
+  | { type: "bot.action"; bot: string; phase: string; roundNumber: number; wager?: number }
   | { type: "note"; message: string };
 
 export type StampedEvent = DebugEvent & { t: number; from: "self" | "iframe" };
