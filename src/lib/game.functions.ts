@@ -281,9 +281,8 @@ export const nextQuestion = createServerFn({ method: "POST" })
       if (useEnabledCategories && enabled && enabled.length > 0)
         qQuery = qQuery.in("category", enabled);
       qQuery = qQuery.neq("category", "Adults Only");
-      const rating = (room as { content_rating?: string | null }).content_rating ?? "pg13";
-      const ratingAllow = rating === "pg" ? ["pg"] : ["pg", "pg13"];
-      qQuery = qQuery.in("content_rating", ratingAllow);
+      if (!room.enabled_categories?.includes("Kids")) qQuery = qQuery.neq("category", "Kids");
+      qQuery = qQuery.in("content_rating", ["pg", "pg13"]);
       if (difficulty) qQuery = qQuery.eq("difficulty", difficulty);
       if (usedIds.length > 0) qQuery = qQuery.not("id", "in", `(${usedIds.join(",")})`);
       // Global rotation: least-used first, then oldest-used (nulls = never used → top).
@@ -901,9 +900,8 @@ export const startFinalRound = createServerFn({ method: "POST" })
       if (attempt.useCategory && enabled && enabled.length > 0)
         qQuery = qQuery.in("category", enabled);
       qQuery = qQuery.neq("category", "Adults Only");
-      const rating = (room as { content_rating?: string | null }).content_rating ?? "pg13";
-      const ratingAllow = rating === "pg" ? ["pg"] : ["pg", "pg13"];
-      qQuery = qQuery.in("content_rating", ratingAllow);
+      if (!room.enabled_categories?.includes("Kids")) qQuery = qQuery.neq("category", "Kids");
+      qQuery = qQuery.in("content_rating", ["pg", "pg13"]);
       if (attempt.difficulties) qQuery = qQuery.in("difficulty", attempt.difficulties);
       if (usedIds.length > 0) qQuery = qQuery.not("id", "in", `(${usedIds.join(",")})`);
 
@@ -1217,9 +1215,8 @@ export const startSuddenDeath = createServerFn({ method: "POST" })
     ];
     for (const attempt of attempts) {
       let qQuery = supabaseAdmin.from("questions").select("*");
-      const rating = (room as { content_rating?: string | null }).content_rating ?? "pg13";
-      const ratingAllow = rating === "pg" ? ["pg"] : ["pg", "pg13"];
-      qQuery = qQuery.in("content_rating", ratingAllow);
+      if (!room.enabled_categories?.includes("Kids")) qQuery = qQuery.neq("category", "Kids");
+      qQuery = qQuery.in("content_rating", ["pg", "pg13"]);
       qQuery = qQuery.neq("category", "Adults Only");
       if (attempt.difficulties) qQuery = qQuery.in("difficulty", attempt.difficulties);
       if (usedIds.length > 0) qQuery = qQuery.not("id", "in", `(${usedIds.join(",")})`);

@@ -13,7 +13,6 @@ import {
   setDifficultyMode,
   setEnabledCategories,
   setRoomConfig,
-  setRoomContentRating,
   toggleTeamMode,
 } from "@/lib/rooms.functions";
 
@@ -24,7 +23,7 @@ import {
   CATEGORIES,
   MIX_CATEGORY,
   emojiForCategory,
-  mergedDefaultOffCategories,
+  DEFAULT_OFF_CATEGORIES,
 } from "@/lib/categories";
 import { useTheme } from "@/components/ThemeProvider";
 import {
@@ -44,13 +43,6 @@ import { useHostStageMode } from "@/hooks/useHostStageMode";
 import { useHostHotkeys } from "@/hooks/useHostHotkeys";
 
 import { useWakeLock } from "@/hooks/use-wake-lock";
-import {
-  getContentRating,
-  setContentRating,
-  subscribeContentRating,
-  clearAdultMode,
-  type ContentRating,
-} from "@/lib/adult-mode";
 
 export const Route = createFileRoute("/host")({
   validateSearch: (s: Record<string, unknown>) => ({
@@ -107,7 +99,6 @@ function HostPage() {
   const listCategoriesFn = useServerFn(listCategories);
   const setEnabledCategoriesFn = useServerFn(setEnabledCategories);
   const setDifficultyModeFn = useServerFn(setDifficultyMode);
-  const setRoomContentRatingFn = useServerFn(setRoomContentRating);
 
   const setConfigFn = useServerFn(setRoomConfig);
   const toggleTeamModeFn = useServerFn(toggleTeamMode);
@@ -137,29 +128,6 @@ function HostPage() {
   const [hasExplanationTts, setHasExplanationTts] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [customPackTitle, setCustomPackTitle] = useState<string | null>(null);
-  const [rating, setRatingState] = useState<ContentRating | null>(null);
-
-  // On lobby mount, force-clear any stale MA rating from a previous game.
-  // Every new game requires an explicit rating pick so adult content can
-  // never leak into a family session that inherited a flag.
-  useEffect(() => {
-    clearAdultMode();
-    setRatingState(null);
-    const unsub = subscribeContentRating((r) => setRatingState(r));
-    return () => {
-      unsub();
-    };
-  }, []);
-
-  // Push the chosen rating to the room so the server question fetcher can
-  // hard-gate the pool (PG → PG only, PG-13 → PG+PG-13, MA → all).
-  useEffect(() => {
-    if (!room || !rating) return;
-    setRoomContentRatingFn({
-      data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId, rating },
-    }).catch(() => {});
-  }, [room, rating, setRoomContentRatingFn]);
-
   const initRef = useRef(false);
   const playersRef = useRef<Player[]>([]);
   const pausedRef = useRef(false);
@@ -356,7 +324,7 @@ function HostPage() {
         const names = merged.filter((c) => c.count > 0).map((c) => c.name);
         setAllCategories(merged);
         let initial: Set<string>;
-        const offSet = mergedDefaultOffCategories();
+        const offSet = new Set(DEFAULT_OFF_CATEGORIES);
         try {
           const raw = window.localStorage.getItem(CATEGORIES_KEY);
           if (raw) {
@@ -369,12 +337,11 @@ function HostPage() {
           initial = new Set(names.filter((n) => !offSet.has(n)));
         }
         setEnabledCats(initial);
-        const all = initial.size === names.length;
         setEnabledCategoriesFn({
           data: {
             roomCode: room.roomCode,
             hostSessionId: room.hostSessionId,
-            categories: all ? null : Array.from(initial),
+            categories: Array.from(initial),
           },
         }).catch(() => {});
       } catch {
@@ -863,7 +830,7 @@ function HostPage() {
 
   const livePlayers = players.filter((p) => !p.is_audience);
   const audienceMembers = players.filter((p) => p.is_audience);
-  const canStart = !!room && livePlayers.length > 0 && rating !== null;
+  const canStart = !!room && livePlayers.length > 0;
   const availableCategories = allCategories.filter((c) => c.count > 0);
   const mixLabel =
     enabledCats.size === 0 || enabledCats.size === availableCategories.length
@@ -880,12 +847,11 @@ function HostPage() {
       /* The optional host action should not interrupt the game. */
     }
     if (room) {
-      const all = availableCategories.length > 0 && filtered.size === availableCategories.length;
       setEnabledCategoriesFn({
         data: {
           roomCode: room.roomCode,
           hostSessionId: room.hostSessionId,
-          categories: all ? null : Array.from(filtered),
+          categories: Array.from(filtered),
         },
       }).catch((e) => toast.error((e as Error).message));
     }
@@ -1164,47 +1130,6 @@ function HostPage() {
             </AnimatePresence>
           </div>
 
-          {/* Content rating — REQUIRED per game so adult content can never
-              leak into a fresh session that inherited a stale flag. */}
-          <div className="flex flex-col items-center gap-1.5 rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2">
-            <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.25em] text-white/60">
-              <span>Content Rating</span>
-              {rating === null && livePlayers.length > 0 && (
-                <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[9px] text-amber-200">
-                  Pick one to start
-                </span>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {[
-                { id: "pg" as const, emoji: "👨‍👩‍👧", label: "PG", sub: "Family" },
-                { id: "pg13" as const, emoji: "🎓", label: "PG-13", sub: "Teens+" },
-              ].map((opt) => {
-                const active = rating === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setContentRating(opt.id)}
-                    className={`flex min-w-[88px] flex-col items-center gap-0.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
-                      active
-                        ? "border-amber-300/70 bg-amber-300/15 text-amber-100 shadow-[0_0_20px_oklch(0.85_0.18_85/0.35)]"
-                        : "border-white/10 bg-white/[0.04] text-white/70 hover:bg-white/[0.08]"
-                    }`}
-                  >
-                    <span className="text-lg leading-none" aria-hidden>
-                      {opt.emoji}
-                    </span>
-                    <span className="tracking-wider">{opt.label}</span>
-                    <span className="text-[9px] font-normal uppercase tracking-widest opacity-70">
-                      {opt.sub}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           <motion.button
             data-host-primary={canStart ? "true" : undefined}
             animate={canStart ? { scale: [1, 1.04, 1] } : { scale: 1 }}
@@ -1222,9 +1147,7 @@ function HostPage() {
               ? "▶ Press OK to start the show"
               : livePlayers.length === 0
                 ? "Waiting for players…"
-                : rating === null
-                  ? "Pick a content rating above ↑"
-                  : "Waiting…"}
+                : "Waiting…"}
           </motion.button>
 
           <div className="flex flex-col items-center justify-center gap-1">
