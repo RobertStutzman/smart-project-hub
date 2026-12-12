@@ -165,12 +165,15 @@ export function HostGameStage({ room }: Props) {
   // Batches 1–3 names; 4+ collapses to "and N more".
   const joinQueueRef = useRef<Array<{ name: string; sound: string | null; key: string }>>([]);
   const joinDrainingRef = useRef(false);
+  const phase = state?.phase;
   useEffect(() => {
+    if (!phase) return;
     for (const p of players) {
       if (p.is_audience) continue;
       const key = p.session_id ?? p.id;
       if (!key || announcedJoinsRef.current.has(key)) continue;
       announcedJoinsRef.current.add(key);
+      if (phase === "intro") continue;
       joinQueueRef.current.push({ name: p.nickname, sound: p.funny_sound_id, key });
     }
     if (joinQueueRef.current.length === 0 || joinDrainingRef.current) return;
@@ -209,7 +212,7 @@ export function HostGameStage({ room }: Props) {
       }
       joinDrainingRef.current = false;
     })();
-  }, [players]);
+  }, [players, phase]);
 
   const nextQuestionFn = useServerFn(nextQuestion);
   const finishAsymIntroFn = useServerFn(finishAsymIntro);
@@ -257,7 +260,9 @@ export function HostGameStage({ room }: Props) {
   // Fetch room + players, subscribe to realtime
   useEffect(() => {
     let cancelled = false;
+    let roomRevision = 0;
     const load = async () => {
+      const revision = roomRevision;
       const { data: r } = await supabase
         .from("rooms")
         .select(
@@ -265,7 +270,7 @@ export function HostGameStage({ room }: Props) {
         )
         .eq("id", room.id)
         .maybeSingle();
-      if (!cancelled && r) setState(r as RoomState);
+      if (!cancelled && revision === roomRevision && r) setState(r as RoomState);
       const ps = await readHostGamePlayers({
         data: { roomId: room.id, hostSessionId: room.hostSessionId },
       });
@@ -290,7 +295,9 @@ export function HostGameStage({ room }: Props) {
         "postgres_changes",
         { event: "*", schema: "public", table: "rooms", filter: `id=eq.${room.id}` },
         (payload) => {
-          if (payload.new) setState(payload.new as RoomState);
+          if (cancelled || !payload.new) return;
+          roomRevision++;
+          setState(payload.new as RoomState);
         },
       )
       .on(
@@ -600,11 +607,13 @@ export function HostGameStage({ room }: Props) {
     // and hand off to the existing game-show music.
     if (state.phase !== "lobby" && !ambienceHandedRef.current) {
       ambienceHandedRef.current = true;
-      void import("@/lib/ambience-engine").then((m) => m.climaxAndHandoff());
+      void import("@/lib/ambience-engine").then((m) => {
+        if (currentPhaseRef.current === "intro") m.stopAllAmbience();
+        else m.climaxAndHandoff();
+      });
       // The cymbal swell from climaxAndHandoff masks any music started in
-      // the same tick. If we're entering an intro phase, delay the band bed
-      // until the swell has cleared so round 1 actually hears it.
-      if (state.phase === "intro" || state.phase === "final_intro") {
+      // the same tick. Let it clear before starting the final-intro bed.
+      if (state.phase === "final_intro") {
         if (introBedTimerRef.current !== null) {
           window.clearTimeout(introBedTimerRef.current);
         }
@@ -613,7 +622,7 @@ export function HostGameStage({ room }: Props) {
           const p = currentPhaseRef.current;
           // Only start if we're still in a music-friendly phase (haven't
           // jumped to question/reveal during the delay).
-          if (p === "intro" || p === "final_intro" || p === "lobby" || p === "leaderboard") {
+          if (p === "final_intro" || p === "lobby" || p === "leaderboard") {
             if (p === "final_intro") startMusic("tense", 520);
             else startMusic("lobby", 600);
           }
@@ -627,9 +636,8 @@ export function HostGameStage({ room }: Props) {
       // the replay lobby. Mark the next lobby pass as a "replay lobby" so
       // the announcer banter in /host stays quiet.
       try {
-        const w = window as unknown as { __btdReplayLobby?: boolean; __btdReplayIntro?: boolean };
+        const w = window as unknown as { __btdReplayLobby?: boolean };
         w.__btdReplayLobby = true;
-        w.__btdReplayIntro = true;
       } catch {
         /* ignore */
       }
@@ -655,7 +663,6 @@ export function HostGameStage({ room }: Props) {
     // cancel it so we don't bring the bed back during question/reveal.
     if (
       introBedTimerRef.current !== null &&
-      state.phase !== "intro" &&
       state.phase !== "final_intro" &&
       state.phase !== "lobby" &&
       state.phase !== "leaderboard"
@@ -673,8 +680,9 @@ export function HostGameStage({ room }: Props) {
     } else if (state.phase === "reveal" || state.phase === "final_reveal") {
       stopMusic();
       void import("@/lib/sound-engine").then((m) => m.stopWagerBed(500));
-    } else if (state.phase === "intro") startMusic("lobby", 600);
-    else if (state.phase === "lobby" || state.phase === "leaderboard") {
+    } else if (state.phase === "intro") {
+      stopMusic(true);
+    } else if (state.phase === "lobby" || state.phase === "leaderboard") {
       // Lobby plays the trivia bed under the crowd ambience.
       startMusic("lobby", 600);
       void import("@/lib/sound-engine").then((m) => m.stopWagerBed(400));
@@ -1178,7 +1186,6 @@ export function HostGameStage({ room }: Props) {
 
   // Stable signatures so the timer effect doesn't re-run on every `players`
   // identity change. Locked-count flips wager → final_question fast.
-  const phase = state?.phase;
   const stateId = state?.id;
   const suddenDeathKey = state?.sudden_death_session_ids?.join(",") ?? "";
   const finalLockedCount = useMemo(
@@ -1675,17 +1682,10 @@ export function HostGameStage({ room }: Props) {
   if (state.phase === "intro") {
     return (
       <IntroStage
-        players={players
-          .filter((p) => !p.is_audience)
-          .map((p) => ({
-            id: p.id,
-            nickname: p.nickname,
-            avatar_url: p.avatar_url,
-          }))}
         onDone={() => {
           nextQuestionFn({
             data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId },
-          }).catch(() => {});
+          }).catch(() => toast.error("Could not load the first question."));
         }}
       />
     );
@@ -1952,7 +1952,6 @@ export function HostGameStage({ room }: Props) {
           <button
             data-host-primary="true"
             onClick={() => {
-              play("whoosh");
               setPhaseFn({
                 data: {
                   roomCode: room.roomCode,

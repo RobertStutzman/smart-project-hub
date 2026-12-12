@@ -867,6 +867,7 @@ function HostPage() {
   // Ref so the message-listener effect (registered once) always dispatches
   // to the latest actuallyStart closure — otherwise it sees room=null forever.
   const actuallyStartRef = useRef<() => void>(() => {});
+  const startingRef = useRef(false);
   useEffect(() => {
     actuallyStartRef.current = () => {
       void actuallyStart();
@@ -874,11 +875,10 @@ function HostPage() {
   });
 
   async function actuallyStart() {
-    if (!room) return;
+    if (!room || roomPhase !== "lobby" || startingRef.current) return;
+    startingRef.current = true;
     const step = (name: string) => console.info("[start]", name);
     try {
-      step("whoosh");
-      play("whoosh");
       step("cancel-elf");
       try {
         const { cancelElfSpeech } = await import("@/lib/elf-voice");
@@ -909,6 +909,8 @@ function HostPage() {
       console.error("[start] failed", e);
       setError(msg);
       toast.error(`Couldn't start: ${msg}`, { duration: 8000 });
+    } finally {
+      startingRef.current = false;
     }
   }
 
