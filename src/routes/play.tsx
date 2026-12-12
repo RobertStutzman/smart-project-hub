@@ -17,7 +17,7 @@ import { ASYM_LABELS } from "@/lib/asymmetry";
 import { loadPlayerSession, clearPlayerSession } from "@/lib/player-session";
 import { supabase } from "@/integrations/supabase/client";
 import { useWakeLock } from "@/hooks/use-wake-lock";
-import { AnswerGrid } from "@/components/AnswerGrid";
+import { ANSWER_LETTERS, AnswerGrid, AnswerStatus, type AnswerIndex } from "@/components/AnswerGrid";
 import { mirrorLetters } from "@/lib/wildcards";
 import { HeartbeatBackground } from "@/components/HeartbeatBackground";
 import { AudienceSoundboard } from "@/components/AudienceSoundboard";
@@ -167,9 +167,13 @@ function PlayPage() {
   const [eliminatedFlash, setEliminatedFlash] = useState(false);
   const [wrongFlash, setWrongFlash] = useState(false);
   const wrongFlashFiredRef = useRef<string | null>(null);
-  const [answerError, setAnswerError] = useState(false);
-  const [savingAnswer, setSavingAnswer] = useState(false);
-  const answerInFlight = useRef(false);
+  const [answerFeedback, setAnswerFeedback] = useState<{
+    key: string;
+    saved?: { index: AnswerIndex; lockedAt: string };
+    pending?: AnswerIndex;
+    failed?: boolean;
+  }>();
+  const answerInFlight = useRef<string | null>(null);
   const [wagerDraft, setWagerDraft] = useState<number>(0);
   const lastDroppedSig = useRef("");
   const [wrongPicks, setWrongPicks] = useState<number[]>([]);
@@ -384,10 +388,6 @@ function PlayPage() {
     }
   }, [room?.phase, me?.score, me?.final_locked_at]);
 
-  useEffect(() => {
-    setAnswerError(false);
-  }, [room?.phase, room?.question_started_at]);
-
   if (!session || !room) {
     return (
       <main className="grid min-h-screen place-items-center bg-background px-6 text-center text-white/75">
@@ -420,6 +420,57 @@ function PlayPage() {
   const remainingS = room.question_started_at
     ? Math.max(0, room.question_duration_ms / 1000 - Math.max(0, (serverNow - startMs) / 1000))
     : null;
+
+  const finalAnswerPhase = room.phase === "final_question";
+  const suddenDeathPhase = room.phase === "sudden_death";
+  const activeAnswerPhase = room.phase === "question" || finalAnswerPhase || suddenDeathPhase;
+  const answerKey = `${room.id}:${room.phase}:${room.round_number}:${room.question_started_at}`;
+  const feedback = answerFeedback?.key === answerKey ? answerFeedback : undefined;
+  const serverIndex = finalAnswerPhase ? me?.final_answer : me?.current_answer;
+  const serverLock = finalAnswerPhase ? me?.final_locked_at : me?.current_answer_locked_at;
+  const latestServerAnswer =
+    serverLock && serverIndex != null && Date.parse(serverLock) >= startMs
+      ? { index: serverIndex, lockedAt: serverLock }
+      : undefined;
+  const localAnswer = feedback?.saved;
+  const savedAnswer =
+    latestServerAnswer &&
+    (!localAnswer ||
+      latestServerAnswer.index === localAnswer.index ||
+      Date.parse(latestServerAnswer.lockedAt) >= Date.parse(localAnswer.lockedAt))
+      ? latestServerAnswer
+      : localAnswer;
+  const selectedIndex = savedAnswer?.index ?? null;
+  const pendingIndex = feedback?.pending ?? null;
+  const letters =
+    room.wildcard === "mirror" && !finalAnswerPhase
+      ? mirrorLetters(room.current_question_text)
+      : ANSWER_LETTERS;
+  const eliminated =
+    room.phase === "question" &&
+    selectedIndex !== null &&
+    (room.dropped_indexes ?? []).includes(selectedIndex);
+  const answersOpen =
+    activeAnswerPhase && !paused && !reading && remainingS !== null && remainingS > 0;
+  const answerStatus = reading
+    ? "Read the question"
+    : pendingIndex !== null
+      ? `Saving ${letters[pendingIndex]}…`
+      : feedback?.failed
+        ? "Answer not saved. Tap to try again."
+        : eliminated
+          ? `${letters[selectedIndex]} was eliminated.${answersOpen ? " Pick again." : ""}`
+          : selectedIndex !== null
+            ? `Locked in · ${letters[selectedIndex]}${answersOpen && !suddenDeathPhase ? " · Tap to change" : ""}`
+            : remainingS === 0
+              ? "Time’s up"
+              : "Tap an answer";
+  const answerStatusTone =
+    feedback?.failed && pendingIndex === null
+      ? "error"
+      : savedAnswer && !eliminated && pendingIndex === null && !reading
+        ? "saved"
+        : "neutral";
 
   // Wildcard derived state
   const iAmSaboteur =
@@ -463,33 +514,41 @@ function PlayPage() {
     }
   };
 
-  const pick = async (i: 0 | 1 | 2 | 3) => {
-    if (!session || answerInFlight.current) return;
-    answerInFlight.current = true;
-    setSavingAnswer(true);
-    setAnswerError(false);
-    // Re-picks allowed until time expires or the tile is auto-dropped.
-    // First pick is preserved server-side for streak fairness.
+  const pick = async (index: AnswerIndex) => {
+    if (
+      !answersOpen ||
+      answerInFlight.current === answerKey ||
+      (suddenDeathPhase && savedAnswer)
+    ) return;
 
-    Haptics.tap();
-    const correctIdx = room?.current_correct_index;
-    const isWrong = typeof correctIdx === "number" && correctIdx >= 0 && i !== correctIdx;
+    answerInFlight.current = answerKey;
+    setAnswerFeedback({ key: answerKey, saved: feedback?.saved, pending: index });
+    const submit = finalAnswerPhase ? lockFinalFn : lockFn;
+
     try {
-      await lockFn({
-        data: { roomCode: session.roomCode, sessionId: session.sessionId, answerIndex: i },
+      await submit({
+        data: { roomCode: session.roomCode, sessionId: session.sessionId, answerIndex: index },
       });
-      if (isWrong) {
-        setWrongPicks((prev) => (prev.includes(i) ? prev : [...prev, i]));
+      const lockedAt = new Date(Date.now() + serverOffsetMs).toISOString();
+      setAnswerFeedback((current) =>
+        current?.key === answerKey ? { key: answerKey, saved: { index, lockedAt } } : current,
+      );
+      const correctIdx = room.current_correct_index;
+      if (room.phase === "question" && correctIdx != null && correctIdx >= 0 && index !== correctIdx) {
+        setWrongPicks((prev) => prev.includes(index) ? prev : [...prev, index]);
         Haptics.wrong();
         play("wrong");
       } else {
         Haptics.lock();
       }
     } catch {
-      setAnswerError(true);
+      setAnswerFeedback((current) =>
+        current?.key === answerKey
+          ? { key: answerKey, saved: current.saved, failed: true }
+          : current,
+      );
     } finally {
-      answerInFlight.current = false;
-      setSavingAnswer(false);
+      if (answerInFlight.current === answerKey) answerInFlight.current = null;
     }
   };
 
@@ -517,24 +576,14 @@ function PlayPage() {
     }
   };
 
-  const pickFinal = async (i: 0 | 1 | 2 | 3) => {
-    if (!session) return;
-    Haptics.tap();
-    try {
-      await lockFinalFn({
-        data: { roomCode: session.roomCode, sessionId: session.sessionId, answerIndex: i },
-      });
-    } catch {
-      toast.error("Final answer not saved. Try again if time is left.");
-    }
-  };
-
   return (
-    <main className="relative h-[100dvh] overflow-hidden bg-gradient-to-b from-[oklch(0.32_0.07_275)] via-[oklch(0.28_0.06_280)] to-[oklch(0.32_0.07_275)] text-white">
+    <main className="relative h-[100dvh] overflow-x-hidden overflow-y-auto bg-gradient-to-b from-[oklch(0.32_0.07_275)] via-[oklch(0.28_0.06_280)] to-[oklch(0.32_0.07_275)] text-white">
       <HeartbeatBackground secondsLeft={room.phase === "question" ? remainingS : null} />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,oklch(0.7_0.18_295/0.25),transparent_65%)]" />
 
-      <div className="relative mx-auto flex h-[100dvh] min-h-0 max-w-md flex-col gap-3 p-4">
+      <div className={`relative mx-auto flex min-h-[100dvh] max-w-md flex-col gap-2 px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:gap-3 sm:px-4 ${
+        activeAnswerPhase || room.phase === "reveal" ? "" : "h-[100dvh]"
+      }`}>
         <header className="flex items-center justify-between gap-2 text-xs uppercase tracking-[0.25em] text-white/75">
           <span>Room {session.roomCode}</span>
           <AccessibilityToggle />
@@ -550,21 +599,14 @@ function PlayPage() {
           </button>
         </header>
 
-        {room.phase === "question" && answerError && (
-          <p
-            role="alert"
-            className="rounded-lg bg-rose-950 px-3 py-2 text-center text-sm text-white"
-          >
-            Answer not saved. Try again if time is left.
-          </p>
-        )}
-
-        <div className="rounded-2xl border border-white/20 bg-white/10 p-4 backdrop-blur">
+        <div className={`shrink-0 rounded-2xl border border-white/20 bg-white/10 backdrop-blur ${activeAnswerPhase ? "px-3 py-2" : "p-4"}`}>
           <div className="flex items-end justify-between gap-3">
             <div>
-              <div className="text-[10px] uppercase tracking-[0.2em] text-white/75">
-                {isAudience ? "Audience" : "Player"}
-              </div>
+              {!activeAnswerPhase && (
+                <div className="text-[10px] uppercase tracking-[0.2em] text-white/75">
+                  {isAudience ? "Audience" : "Player"}
+                </div>
+              )}
               <div className="flex items-center gap-2">
                 <div className="text-xl font-bold">{me?.nickname ?? session.nickname}</div>
                 {me?.team === "red" && (
@@ -600,7 +642,11 @@ function PlayPage() {
           </div>
           <button
             onClick={() => void toggleAudience()}
-            className="mt-3 w-full rounded-lg border border-dashed border-white/25 px-3 py-1.5 text-[11px] uppercase tracking-[0.18em] text-white/75 hover:text-foreground"
+            className={
+              activeAnswerPhase
+                ? "text-xs text-white/75 underline-offset-2 hover:underline"
+                : "mt-3 w-full rounded-lg border border-dashed border-white/25 px-3 py-1.5 text-[11px] uppercase tracking-[0.18em] text-white/75 hover:text-foreground"
+            }
           >
             Switch to {isAudience ? "player" : "audience"} mode
           </button>
@@ -759,27 +805,16 @@ function PlayPage() {
                         </div>
                       )}
                     </div>
-                    <div className="min-h-0 flex-1">
-                      <AnswerGrid
-                        disabled={!!me?.current_answer_locked_at}
-                        labels={
-                          (room.current_answers ?? ["", "", "", ""]) as [
-                            string,
-                            string,
-                            string,
-                            string,
-                          ]
-                        }
-                        droppedIndexes={[]}
-                        selectedIndex={me?.current_answer ?? null}
-                        onPick={(i) => void pick(i)}
-                        letterOverrides={
-                          room.wildcard === "mirror"
-                            ? mirrorLetters(room.current_question_text)
-                            : undefined
-                        }
-                      />
-                    </div>
+                    <p className="rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-base font-bold">{room.current_question_text}</p>
+                    <AnswerStatus message={answerStatus} tone={answerStatusTone} />
+                    <AnswerGrid
+                      disabled={!answersOpen || savedAnswer != null}
+                      labels={room.current_answers ?? []}
+                      selectedIndex={selectedIndex}
+                      pendingIndex={pendingIndex}
+                      onPick={(index) => void pick(index)}
+                      letterOverrides={letters}
+                    />
                   </>
                 );
               })()
@@ -795,17 +830,15 @@ function PlayPage() {
                     </div>
                   )}
                 </div>
-                <div className="min-h-0 flex-1">
-                  <AnswerGrid
-                    disabled={false}
-                    labels={
-                      (room.current_answers ?? ["", "", "", ""]) as [string, string, string, string]
-                    }
-                    droppedIndexes={[]}
-                    selectedIndex={me?.final_answer ?? null}
-                    onPick={(i) => void pickFinal(i)}
-                  />
-                </div>
+                <p className="rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-base font-bold">{room.current_question_text}</p>
+                <AnswerStatus message={answerStatus} tone={answerStatusTone} />
+                <AnswerGrid
+                  disabled={!answersOpen}
+                  labels={room.current_answers ?? []}
+                  selectedIndex={selectedIndex}
+                  pendingIndex={pendingIndex}
+                  onPick={(index) => void pick(index)}
+                />
               </>
             ) : room.phase === "final_reveal" ? (
               <div className="grid flex-1 place-items-center rounded-3xl border-2 border-amber-300/60 bg-gradient-to-br from-amber-500/15 via-black to-black p-6 text-center">
@@ -927,11 +960,9 @@ function PlayPage() {
                           <PlayerPointsTicker
                             remainingS={remainingS}
                             totalS={room.question_duration_ms / 1000}
-                            lockedAt={me?.current_answer_locked_at ?? null}
+                            lockedAt={savedAnswer?.lockedAt ?? null}
                             questionStartedAt={room.question_started_at}
-                            hasAnswer={
-                              me?.current_answer !== null && me?.current_answer !== undefined
-                            }
+                            hasAnswer={savedAnswer != null && !eliminated}
                           />
                           <div className="font-mono text-xl font-black text-white/75">
                             {Math.ceil(remainingS)}s
@@ -945,7 +976,7 @@ function PlayPage() {
                 {/* Question text on phone — scroll internally if very long
                     so it never steals height from the answer tiles below. */}
                 {room.current_question_text && room.wildcard !== "roast" && (
-                  <div className="max-h-[18vh] shrink-0 overflow-y-auto rounded-2xl border border-white/20 bg-white/10 px-4 py-2 text-center backdrop-blur">
+                  <div className="shrink-0 rounded-xl border border-white/20 bg-white/10 px-3 py-2 backdrop-blur">
                     {room.wildcard === "blackout" &&
                     remainingS !== null &&
                     remainingS > Math.max(0, (room.question_duration_ms ?? 25000) / 1000 - 5) ? (
@@ -953,7 +984,7 @@ function PlayPage() {
                         🌑 Blackout · Listen
                       </div>
                     ) : (
-                      <div className="text-sm font-bold leading-snug text-foreground sm:text-base">
+                      <div className="text-base font-bold leading-snug text-white">
                         {room.current_question_text}
                       </div>
                     )}
@@ -961,43 +992,27 @@ function PlayPage() {
                 )}
 
                 {room.phase === "question" && (
-                  <div
-                    role="status"
-                    className={`shrink-0 rounded-xl border px-4 py-2 text-center text-sm font-semibold ${
-                      me?.current_answer != null && !reading
-                        ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-100"
-                        : "border-white/15 bg-white/8 text-amber-100"
-                    }`}
-                  >
-                    {reading
-                      ? "Read the question"
-                      : savingAnswer
-                        ? "Saving your answer…"
-                        : remainingS === 0
-                          ? me?.current_answer != null
-                            ? "Answer saved · waiting for the reveal"
-                            : "Time’s up · waiting for the reveal"
-                          : me?.current_answer != null
-                            ? `Answer ${["A", "B", "C", "D"][me.current_answer]} saved · you can change it`
-                            : "Answer now · tap a choice"}
-                  </div>
+                  <AnswerStatus message={answerStatus} tone={answerStatusTone} />
                 )}
 
                 <div
-                  className={`min-h-[42vh] flex-1 transition ${
+                  className={`shrink-0 transition ${
                     buttonsScrambled ? "rotate-1 scale-[1.02] blur-sm" : ""
                   } ${reading ? "pointer-events-none opacity-50" : ""}`}
                   style={buttonsScrambled ? { filter: "blur(8px) hue-rotate(80deg)" } : undefined}
                 >
                   <AnswerGrid
-                    disabled={room.phase !== "question" || reading || remainingS === 0}
+                    disabled={!answersOpen}
                     labels={
                       (room.current_answers ?? ["", "", "", ""]) as [string, string, string, string]
                     }
                     droppedIndexes={Array.from(
                       new Set([...(room.dropped_indexes ?? []), ...wrongPicks]),
                     )}
-                    selectedIndex={me?.current_answer ?? null}
+                    selectedIndex={
+                      room.phase === "reveal" ? me?.current_answer ?? null : selectedIndex
+                    }
+                    pendingIndex={pendingIndex}
                     correctIndex={
                       typeof room.current_correct_index === "number" &&
                       me?.current_answer === room.current_correct_index
@@ -1005,15 +1020,9 @@ function PlayPage() {
                         : null
                     }
                     onPick={(i) => void pick(i)}
-                    letterOverrides={
-                      room.wildcard === "mirror"
-                        ? mirrorLetters(room.current_question_text)
-                        : undefined
-                    }
+                    letterOverrides={letters}
                   />
                 </div>
-
-                {/* "Try again" prompt removed — first pick is now final. */}
 
                 {buttonsScrambled && (
                   <div className="absolute inset-x-0 top-1/2 z-30 -translate-y-1/2 text-center font-display text-3xl font-black tracking-widest text-fuchsia-300 drop-shadow">
@@ -1245,7 +1254,7 @@ function PlayerPointsTicker({
   return (
     <div className="flex flex-col items-end leading-none">
       <div className="text-[8px] font-bold uppercase tracking-[0.3em] text-white/75">
-        {hasAnswer ? "Locked" : "Lock now"}
+        {hasAnswer ? "Pts at lock" : "Up to"}
       </div>
       <div className={`font-mono text-2xl font-black tabular-nums ${color}`}>{points}</div>
     </div>

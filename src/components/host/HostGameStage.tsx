@@ -27,7 +27,6 @@ import { computeAsymDeltas } from "@/lib/asymmetry";
 
 import { QuestionStage, DROP_FALL_MS } from "./QuestionStage";
 import { getRoundCallout, type WildcardKind } from "@/lib/round-callouts";
-import { Leaderboard } from "./Leaderboard";
 import { TwitchPanel } from "./TwitchPanel";
 import { AIRoast } from "./AIRoast";
 import { IntroStage } from "./IntroStage";
@@ -51,7 +50,7 @@ import {
 import { playFunnySoundById, preloadFunnyBank } from "@/lib/funny-sounds";
 import { FinalWagerStage, FinalRevealStage } from "./FinalStages";
 import { WinnerSpotlight } from "./WinnerSpotlight";
-import { RoundRecapReel } from "./RoundRecapReel";
+import { RoundRecap } from "./RoundRecap";
 import { RoundSplash } from "./RoundSplash";
 import { WildcardBanner } from "./WildcardBanner";
 import { emitAchievement } from "@/lib/achievement-bus";
@@ -154,8 +153,6 @@ export function HostGameStage({ room }: Props) {
   const endedRef = useRef(false);
   const scoringRetryAt = useRef(0);
   const announcedJoinsRef = useRef<Set<string>>(new Set());
-  const [recapDoneForRound, setRecapDoneForRound] = useState<number>(-1);
-  const leaderboardAutoAdvanceRef = useRef<string>("");
 
   // Preload the funny-sound bank once so the first wrong drop is instant.
   useEffect(() => {
@@ -775,43 +772,6 @@ export function HostGameStage({ room }: Props) {
     }
   }, [state?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Leaderboard is a TV-only interstitial: show it briefly, then continue.
-  useEffect(() => {
-    if (!state || state.phase !== "leaderboard") return;
-    const completedQuestionNumber = state.round_number ?? 0;
-    if (completedQuestionNumber <= 0 || recapDoneForRound !== completedQuestionNumber) return;
-
-    const key = `${state.id}-${completedQuestionNumber}`;
-    const id = window.setTimeout(() => {
-      if (leaderboardAutoAdvanceRef.current === key) return;
-      leaderboardAutoAdvanceRef.current = key;
-      play("whoosh");
-      if (completedQuestionNumber >= FINAL_ROUND_NUMBER) {
-        startFinalRoundFn({
-          data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId },
-        })
-          .then(({ questionId, difficulty }) => {
-            emitDebug({ type: "final.question", questionId, difficulty });
-          })
-          .catch(() => toast.error("Could not load the final question."));
-      } else {
-        nextQuestionFn({
-          data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId },
-        }).catch(() => {});
-      }
-    }, 4500);
-    return () => window.clearTimeout(id);
-  }, [
-    state?.id,
-    state?.phase,
-    state?.round_number,
-    recapDoneForRound,
-    nextQuestionFn,
-    startFinalRoundFn,
-    room.roomCode,
-    room.hostSessionId,
-  ]);
-
   // Persona reactions on reveal — keyed off question id so a new line fires
   // every reveal (the phase-sting ref above only fires on phase transitions).
   const lastRevealReactionRef = useRef<string>("");
@@ -1096,7 +1056,6 @@ export function HostGameStage({ room }: Props) {
     }
     lastLeaderRef.current = top.session_id;
 
-    // ── Round MVP voice is owned by the RoundRecapReel (synced with beats). ──
     if (round >= 1 && roundRecapFiredForRoundRef.current !== round) {
       roundRecapFiredForRoundRef.current = round;
     }
@@ -1895,62 +1854,23 @@ export function HostGameStage({ room }: Props) {
   if (state.phase === "leaderboard") {
     const completedQuestionNumber = state.round_number ?? 0;
     const isFinal = completedQuestionNumber >= FINAL_ROUND_NUMBER;
-    // Reuse the memoized livePlayers from the top of the component (stable identity).
-    const recapNeeded = recapDoneForRound !== completedQuestionNumber;
-    const recapRoundDisplay = getCompletedRoundNumber(completedQuestionNumber);
-    if (recapNeeded) {
-      return (
-        <RoundRecapReel
-          players={livePlayers}
-          roundNumber={recapRoundDisplay}
-          triggerKey={completedQuestionNumber}
-          onDone={() => setRecapDoneForRound(completedQuestionNumber)}
-        />
-      );
-    }
     return (
-      <div
-        className="relative flex h-full flex-col gap-8 overflow-hidden p-8 text-white"
-        style={{
-          background:
-            "radial-gradient(ellipse 90% 60% at 50% 30%, oklch(0.22 0.04 270 / 0.95), oklch(0.08 0.02 270) 75%)",
+      <RoundRecap
+        key={`${room.id}-${completedQuestionNumber}`}
+        players={livePlayers}
+        roundNumber={getCompletedRoundNumber(completedQuestionNumber)}
+        isFinal={isFinal}
+        onContinue={async () => {
+          const data = { roomCode: room.roomCode, hostSessionId: room.hostSessionId };
+          play("whoosh");
+          if (isFinal) {
+            const { questionId, difficulty } = await startFinalRoundFn({ data });
+            emitDebug({ type: "final.question", questionId, difficulty });
+          } else {
+            await nextQuestionFn({ data });
+          }
         }}
-      >
-        {/* film grain */}
-        <div
-          className="pointer-events-none absolute inset-0 opacity-[0.06] mix-blend-overlay"
-          style={{
-            backgroundImage:
-              "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>\")",
-          }}
-        />
-        <div className="relative text-center">
-          <div className="text-[10px] font-bold uppercase tracking-[0.4em] text-amber-300/80">
-            Round {recapRoundDisplay} {isFinal ? "— Final" : ""}
-          </div>
-          <h2 className="mt-2 font-display text-5xl font-black text-white drop-shadow-[0_4px_30px_rgba(0,0,0,0.6)] sm:text-6xl">
-            Standings
-          </h2>
-          <div className="mx-auto mt-3 h-[2px] w-24 rounded-full bg-gradient-to-r from-transparent via-amber-300 to-transparent" />
-        </div>
-
-        <div className="relative flex-1">
-          <Leaderboard players={livePlayers} />
-        </div>
-
-        <div className="relative mt-auto flex flex-col items-center gap-3">
-          <div className="rounded-full border border-amber-300/35 bg-white/5 px-6 py-2.5 text-center font-display text-sm font-bold uppercase tracking-[0.25em] text-amber-200 backdrop-blur">
-            {isFinal ? "Final round incoming…" : `Round ${recapRoundDisplay + 1} incoming…`}
-          </div>
-          <div className="h-1 w-64 overflow-hidden rounded-full bg-white/10">
-            <div
-              key={`bar-${completedQuestionNumber}`}
-              className="h-full bg-gradient-to-r from-amber-300 to-amber-500"
-              style={{ animation: "recap-bar 4500ms linear forwards" }}
-            />
-          </div>
-        </div>
-      </div>
+      />
     );
   }
 
