@@ -81,7 +81,7 @@ async function getSecretCorrectIndex(roomId: string): Promise<number | null> {
 // questions 5, 10, 15, 20. Per game we shuffle the full deck (deterministic
 // from room.id) and deal the first 4 into those slots, so every game gets a
 // fresh order with no repeats. Q21 (final) is always skipped.
-import { wildcardDeckForRoom, type Wildcard } from "./wildcards";
+import { wildcardDeckForRoom, type Wildcard, type WildcardOutcome } from "./wildcards";
 import { pickAsymSlotForRoom, pickAsymFormatForRoom, type AsymFormat } from "./asymmetry";
 function wildcardForRound(round: number, roomId: string): Wildcard | null {
   if (round <= 0 || round >= 21) return null; // skip final
@@ -94,6 +94,7 @@ function wildcardForRound(round: number, roomId: string): Wildcard | null {
 const LIGHTNING_DURATION_MS = 8000;
 const LIGHTNING_MULTIPLIER = 2;
 const SUDDEN_DROP_DURATION_MS = 12000;
+const GLITCH_EFFECT_MS = 2400;
 const SUDDEN_DROP_MULTIPLIER = 1.5;
 const HEIST_STEAL = 50;
 const MAX_ROUND_MULTIPLIER = 3; // ceiling on stacked correct-answer multipliers
@@ -364,12 +365,11 @@ export const nextQuestion = createServerFn({ method: "POST" })
       (q as { explanation_tts_path?: string | null }).explanation_tts_path,
     );
 
-    // Sudden Drop: pre-eliminate one wrong tile so only 2 answers are shown.
-    let preDropped: number[] = [];
-    if (wildcard === "sudden_drop") {
-      const wrongs = [0, 1, 2, 3].filter((i) => i !== correctIndex);
-      preDropped = [wrongs[Math.floor(Math.random() * wrongs.length)]];
-    }
+    // Keep the two remaining choices open for the full Sudden Drop timer.
+    const preDropped =
+      wildcard === "sudden_drop"
+        ? shuffle([0, 1, 2, 3].filter((index) => index !== correctIndex)).slice(0, 2)
+        : [];
 
     const durationMs =
       wildcard === "lightning"
@@ -403,12 +403,10 @@ export const nextQuestion = createServerFn({ method: "POST" })
         round_number: nextRound,
         wildcard: wildcard,
         saboteur_session_id: saboteurSessionId,
-        // Glitch round: auto-activate the screen-scramble for the entire
-        // question window so the round visibly does something without
-        // requiring the last-place player to manually tap the button.
+        // Time the brief border effect to the start of the answer window.
         glitch_active_until:
           wildcard === "glitch"
-            ? new Date(Date.now() + startDelayMs + durationMs).toISOString()
+            ? new Date(Date.now() + startDelayMs + GLITCH_EFFECT_MS).toISOString()
             : null,
         glitch_used: wildcard === "glitch" ? true : false,
         roast_candidates: null,
@@ -433,8 +431,12 @@ export const dropWrongAnswer = createServerFn({ method: "POST" })
     if (room.phase !== "question" || secretIdx === null) {
       return { ok: false, dropped: null };
     }
-    // Lightning round: no auto-drops. Players answer right or wrong, no help.
-    if (room.wildcard === "lightning") {
+    // Preserve the initial choices on speed rounds and keep the Saboteur decoy in play.
+    if (
+      room.wildcard === "lightning" ||
+      room.wildcard === "sudden_drop" ||
+      room.wildcard === "saboteur"
+    ) {
       return { ok: false, dropped: null };
     }
     const dropped: number[] = room.dropped_indexes ?? [];
@@ -468,12 +470,18 @@ export const endQuestion = createServerFn({ method: "POST" })
     const isUnderdog = room.wildcard === "underdog";
     const isSuddenDrop = room.wildcard === "sudden_drop";
     const isHeist = room.wildcard === "heist";
-    const saboteurSessionId = room.saboteur_session_id ?? null;
     const roastCandidates =
       (room.roast_candidates as { session_id: string; nickname: string }[] | null) ?? null;
 
-    const secretIdx = await getSecretCorrectIndex(room.id);
+    const { data: secret, error: secretError } = await supabaseAdmin
+      .from("room_secrets")
+      .select("correct_index, saboteur_session_id")
+      .eq("room_id", room.id)
+      .maybeSingle();
+    if (secretError) throw new Error("Could not load the answer key. Try again.");
+    const secretIdx = secret?.correct_index ?? null;
     if (!isRoast && secretIdx === null) return { ok: false };
+    const saboteurSessionId = secret?.saboteur_session_id;
 
     const { data: players, error: playerReadError } = await supabaseAdmin
       .from("players")
@@ -503,6 +511,7 @@ export const endQuestion = createServerFn({ method: "POST" })
     };
 
     const updates: Update[] = [];
+    let wildcardOutcome: WildcardOutcome | null = null;
     let fastestPlayerId: string | null = null;
     let fastestLockedAt = Number.POSITIVE_INFINITY;
 
@@ -561,14 +570,18 @@ export const endQuestion = createServerFn({ method: "POST" })
           roundScore = 500;
         }
       } else if (isSaboteur && p.session_id === saboteurSessionId) {
-        // Saboteur: doubled points if they "tricked" — i.e., if any OTHER player picked wrong
+        // Reward each opponent who locked a wrong choice.
         const others = (players ?? []).filter((x) => x.session_id !== saboteurSessionId);
         const trickedCount = others.filter(
           (x) => typeof x.current_answer === "number" && x.current_answer !== correctIdx,
         ).length;
-        if (trickedCount > 0) {
-          roundScore = trickedCount * 200;
-        }
+        roundScore = trickedCount * 200;
+        wildcardOutcome = {
+          type: "saboteur",
+          player: p.nickname,
+          fooled: trickedCount,
+          points: roundScore,
+        };
         correct = null;
         if (typeof picked === "number") answered += 1;
       } else if (picked === null || picked === undefined) {
@@ -681,23 +694,30 @@ export const endQuestion = createServerFn({ method: "POST" })
       }
     }
 
-    // Heist: if any non-leader got it right, the current leader is robbed of
-    // HEIST_STEAL points (single deduction per round). The leader is safe if
-    // they themselves answered correctly.
     if (isHeist) {
-      // Pre-round leader = highest score before this round's updates applied.
-      const sortedByPrev = [...(players ?? [])].sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
-      const leader = sortedByPrev[0];
-      if (leader) {
-        const leaderUpdate = updates.find((x) => x.id === leader.id);
-        const leaderGotItRight = leaderUpdate?.last_answer_correct === true;
-        const anyNonLeaderCorrect = updates.some(
-          (u) => u.last_answer_correct === true && u.id !== leader.id,
-        );
-        if (!leaderGotItRight && anyNonLeaderCorrect && leaderUpdate) {
-          leaderUpdate.score = Math.max(0, leaderUpdate.score - HEIST_STEAL);
-          leaderUpdate.current_round_score -= HEIST_STEAL;
+      const leader = [...(players ?? [])].sort(
+        (a, b) => b.score - a.score || a.id.localeCompare(b.id),
+      )[0];
+      const leaderUpdate = updates.find((update) => update.id === leader?.id);
+      const winnerUpdate = updates.find((update) => update.id === fastestPlayerId);
+      if (leader && leaderUpdate) {
+        const amount =
+          leaderUpdate.last_answer_correct !== true && winnerUpdate
+            ? Math.min(HEIST_STEAL, leaderUpdate.score)
+            : 0;
+        const winner = players?.find((player) => player.id === winnerUpdate?.id);
+        if (amount > 0 && winnerUpdate) {
+          leaderUpdate.score -= amount;
+          leaderUpdate.current_round_score -= amount;
+          winnerUpdate.score += amount;
+          winnerUpdate.current_round_score += amount;
         }
+        wildcardOutcome = {
+          type: "heist",
+          leader: leader.nickname,
+          winner: amount > 0 ? (winner?.nickname ?? null) : null,
+          amount,
+        };
       }
     }
 
@@ -734,22 +754,91 @@ export const endQuestion = createServerFn({ method: "POST" })
       };
     });
 
-    const { data: committed, error: commitError } = await supabaseAdmin.rpc(
-      "commit_question_result",
-      {
-        p_room_id: room.id,
-        p_started_at: room.question_started_at,
-        p_correct_index: correctIdx,
-        p_players: playerWrites,
-        p_answered: qAnswered,
-        p_correct: qCorrect,
-        p_response_ms: qResponseMs,
-      },
-    );
+    const result = {
+      p_room_id: room.id,
+      p_started_at: room.question_started_at,
+      p_correct_index: correctIdx,
+      p_players: playerWrites,
+      p_answered: qAnswered,
+      p_correct: qCorrect,
+      p_response_ms: qResponseMs,
+    };
+    const { data: committed, error: commitError } = wildcardOutcome
+      ? await supabaseAdmin.rpc("commit_wildcard_result", {
+          ...result,
+          p_wildcard_outcome: wildcardOutcome,
+        })
+      : await supabaseAdmin.rpc("commit_question_result", result);
     if (commitError) throw new Error(commitError.message);
     if (!committed) return { ok: false, alreadyScored: true };
 
     return { ok: true };
+  });
+
+const wildcardQuestionSchema = z.object({
+  roomId: z.string().uuid(),
+  startedAt: z.string().datetime({ offset: true }),
+});
+
+export const readSaboteurClue = createServerFn({ method: "POST" })
+  .inputValidator(
+    wildcardQuestionSchema.extend({
+      sessionId: z.string().min(8).max(128),
+    }).parse,
+  )
+  .handler(async ({ data }) => {
+    const key = playerSessionKey(data.sessionId);
+    const { data: room } = await supabaseAdmin
+      .from("rooms")
+      .select("current_answers")
+      .eq("id", data.roomId)
+      .eq("wildcard", "saboteur")
+      .eq("phase", "question")
+      .eq("question_started_at", data.startedAt)
+      .maybeSingle();
+    if (!room?.current_answers) return null;
+
+    const { data: secret } = await supabaseAdmin
+      .from("room_secrets")
+      .select("correct_index")
+      .eq("room_id", data.roomId)
+      .eq("wildcard_started_at", data.startedAt)
+      .eq("saboteur_session_id", key)
+      .maybeSingle();
+    if (secret?.correct_index == null) return null;
+    const { data: member } = await supabaseAdmin
+      .from("players")
+      .select("id")
+      .eq("room_id", data.roomId)
+      .eq("session_id", key)
+      .eq("is_audience", false)
+      .maybeSingle();
+    if (!member) return null;
+
+    // Use the same decoy on every read and return only its text.
+    const indices = [0, 1, 2, 3].filter((index) => index !== secret.correct_index);
+    const decoy = indices[Number.parseInt(key.slice(0, 4), 16) % indices.length];
+    return { text: room.current_answers[decoy] };
+  });
+
+export const readWildcardOutcome = createServerFn({ method: "POST" })
+  .inputValidator(wildcardQuestionSchema.parse)
+  .handler(async ({ data }): Promise<WildcardOutcome | null> => {
+    const { data: room } = await supabaseAdmin
+      .from("rooms")
+      .select("id")
+      .eq("id", data.roomId)
+      .eq("phase", "reveal")
+      .eq("question_started_at", data.startedAt)
+      .maybeSingle();
+    if (!room) return null;
+    const { data: secret } = await supabaseAdmin
+      .from("room_secrets")
+      .select("wildcard_outcome")
+      .eq("room_id", room.id)
+      .eq("wildcard_started_at", data.startedAt)
+      .maybeSingle();
+    return (secret?.wildcard_outcome ?? null) as WildcardOutcome | null;
   });
 
 export const triggerGlitch = createServerFn({ method: "POST" })
@@ -762,12 +851,13 @@ export const triggerGlitch = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { data: room } = await supabaseAdmin
       .from("rooms")
-      .select("id, glitch_used, phase")
+      .select("id, glitch_used, phase, wildcard")
       .eq("room_code", data.roomCode)
       .maybeSingle();
     if (!room) throw new Error("Room not found");
     if (room.glitch_used) throw new Error("Glitch already used");
-    if (room.phase !== "question") throw new Error("Not in a question");
+    if (room.phase !== "question" || room.wildcard !== "glitch")
+      throw new Error("Glitch is inactive");
     // Verify caller is the last-place non-audience player
     const { data: ranked } = await supabaseAdmin
       .from("players")

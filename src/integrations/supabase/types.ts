@@ -400,16 +400,25 @@ export type Database = {
       };
       room_secrets: {
         Row: {
+          saboteur_session_id: string | null;
+          wildcard_started_at: string | null;
+          wildcard_outcome: Json | null;
           correct_index: number | null;
           room_id: string;
           updated_at: string;
         };
         Insert: {
+          saboteur_session_id?: string | null;
+          wildcard_started_at?: string | null;
+          wildcard_outcome?: Json | null;
           correct_index?: number | null;
           room_id: string;
           updated_at?: string;
         };
         Update: {
+          saboteur_session_id?: string | null;
+          wildcard_started_at?: string | null;
+          wildcard_outcome?: Json | null;
           correct_index?: number | null;
           room_id?: string;
           updated_at?: string;
@@ -783,6 +792,20 @@ export type Database = {
       };
       commit_question_result: {
         Args: {
+          p_room_id: string;
+          p_started_at: string;
+          p_correct_index: number | null;
+          p_players: Json;
+          p_answered: number;
+          p_correct: number;
+          p_response_ms: number;
+        };
+        Returns: boolean;
+      };
+
+      commit_wildcard_result: {
+        Args: {
+          p_wildcard_outcome: Json;
           p_room_id: string;
           p_started_at: string;
           p_correct_index: number | null;

@@ -13,6 +13,33 @@ export type Wildcard =
   | "heist"
   | "blackout";
 
+export type WildcardOutcome =
+  | { type: "heist"; leader: string; winner: string | null; amount: number }
+  | { type: "saboteur"; player: string; fooled: number; points: number };
+
+export function wildcardOutcomeText(outcome: WildcardOutcome): string {
+  if (outcome.type === "heist") {
+    return outcome.winner
+      ? `${outcome.winner} stole ${outcome.amount} pts from ${outcome.leader}`
+      : "No points stolen";
+  }
+  return `${outcome.player} fooled ${outcome.fooled} ${outcome.fooled === 1 ? "player" : "players"} · +${outcome.points} pts`;
+}
+
+export const WILDCARD_RULES: Record<Wildcard, string> = {
+  lightning: "8 seconds · Double points",
+  double_or_nothing: "Right: double points · Wrong: −150",
+  first_blood: "Only the fastest correct answer scores",
+  underdog: "Last place plays for double",
+  saboteur: "One player gets a decoy · +200 per wrong guess",
+  glitch: "Watch the edges · Answer normally",
+  roast: "Vote for a player · Winner gets 500",
+  sudden_drop: "Two answers · 12 seconds · 1.5× points",
+  mirror: "Letters shuffled · Read the answers",
+  heist: "Leader misses? Fastest correct challenger steals 50",
+  blackout: "Question hidden for 5 seconds · Listen up",
+};
+
 /** Full deck — per-game we shuffle and deal first 4 into Q5/10/15/20. */
 export const WILDCARD_DECK: Wildcard[] = [
   "lightning",
@@ -47,12 +74,12 @@ export const WILDCARD_EXPLAINERS: Record<Wildcard, string[]> = {
     "Underdog Boost — the player at the bottom of the board gets double if they nail it.",
   ],
   saboteur: [
-    "Saboteur Round! One of you was secretly shown the WRONG answer. Trust no one.",
-    "Saboteur! One player among you is lying. Pick wrong, and they cash in. Choose carefully.",
+    "Saboteur! Check your phone for a private decoy.",
+    "One player gets a decoy and earns two hundred per wrong guess.",
   ],
   glitch: [
-    "Glitch Round! The tiles are about to get weird. Hold steady and lock it in.",
-    "Warning — glitch detected. Don't panic when the answers start dancing.",
+    "Glitch! The edges light up. Answers work as usual.",
+    "Glitch detected! Keep your eyes on the answers.",
   ],
   roast: [
     "Roast Vote! No right answer here — just vote for the player who fits the prompt best.",
@@ -67,8 +94,8 @@ export const WILDCARD_EXPLAINERS: Record<Wildcard, string[]> = {
     "Mirror Round — A, B, C, D are out of order. Focus on the words, not the badge.",
   ],
   heist: [
-    "Heist Round! Get this right and you steal fifty points from whoever's leading.",
-    "Heist! A correct answer robs the leader of fifty points. Crown them or knock them down.",
+    "Heist! If the leader misses, the fastest correct challenger steals fifty.",
+    "Leader, get it right to keep your points. Everyone else, be first to steal fifty.",
   ],
   blackout: [
     "Blackout Round! The question stays hidden — listen carefully, then lock it in.",

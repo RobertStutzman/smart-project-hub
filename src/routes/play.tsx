@@ -6,7 +6,7 @@ import { heartbeatPlayer, readPlayerGameState, setAudienceMode } from "@/lib/roo
 import {
   lockAnswer,
   activate2x,
-  triggerGlitch,
+  readSaboteurClue,
   submitWager,
   lockFinalAnswer,
   submitAsymEntry,
@@ -18,7 +18,9 @@ import { loadPlayerSession, clearPlayerSession } from "@/lib/player-session";
 import { supabase } from "@/integrations/supabase/client";
 import { useWakeLock } from "@/hooks/use-wake-lock";
 import { ANSWER_LETTERS, AnswerGrid, AnswerStatus, type AnswerIndex } from "@/components/AnswerGrid";
-import { mirrorLetters } from "@/lib/wildcards";
+import { mirrorLetters, WILDCARD_RULES, type Wildcard } from "@/lib/wildcards";
+import { GlitchOverlay } from "@/components/host/GlitchOverlay";
+import { WildcardOutcomeCard } from "@/components/WildcardOutcome";
 import { HeartbeatBackground } from "@/components/HeartbeatBackground";
 import { AudienceSoundboard } from "@/components/AudienceSoundboard";
 
@@ -89,9 +91,7 @@ type RoomState = {
   is_paused: boolean;
   host_last_seen_at: string;
   wildcard: string | null;
-  saboteur_session_id: string | null;
   glitch_active_until: string | null;
-  glitch_used: boolean;
   round_number: number;
   sudden_death_session_ids: string[] | null;
   asym_format: string | null;
@@ -141,7 +141,7 @@ type LobbyPlayer = {
 };
 
 const ROOM_STATE_COLUMNS =
-  "id, status, phase, current_category, current_question_text, current_answers, current_correct_index, current_explanation, question_started_at, question_duration_ms, dropped_indexes, is_paused, host_last_seen_at, wildcard, saboteur_session_id, glitch_active_until, glitch_used, round_number, sudden_death_session_ids, asym_format, asym_prompt, asym_source_session_id, asym_submissions, asym_votes, asym_phase_ends_at";
+  "id, status, phase, current_category, current_question_text, current_answers, current_correct_index, current_explanation, question_started_at, question_duration_ms, dropped_indexes, is_paused, host_last_seen_at, wildcard, glitch_active_until, round_number, sudden_death_session_ids, asym_format, asym_prompt, asym_source_session_id, asym_submissions, asym_votes, asym_phase_ends_at";
 
 function PlayPage() {
   const navigate = useNavigate();
@@ -149,7 +149,7 @@ function PlayPage() {
   const setAudienceFn = useServerFn(setAudienceMode);
   const lockFn = useServerFn(lockAnswer);
   const activate2xFn = useServerFn(activate2x);
-  const triggerGlitchFn = useServerFn(triggerGlitch);
+  const readSaboteurClueFn = useServerFn(readSaboteurClue);
   const submitWagerFn = useServerFn(submitWager);
   const lockFinalFn = useServerFn(lockFinalAnswer);
   const submitAsymEntryFn = useServerFn(submitAsymEntry);
@@ -174,6 +174,7 @@ function PlayPage() {
     failed?: boolean;
   }>();
   const answerInFlight = useRef<string | null>(null);
+  const [saboteurClue, setSaboteurClue] = useState<{ startedAt: string; text: string }>();
   const [wagerDraft, setWagerDraft] = useState<number>(0);
   const lastDroppedSig = useRef("");
   const [wrongPicks, setWrongPicks] = useState<number[]>([]);
@@ -388,6 +389,22 @@ function PlayPage() {
     }
   }, [room?.phase, me?.score, me?.final_locked_at]);
 
+  const roomId = room?.id;
+  const startedAt = room?.question_started_at;
+  const canReadClue = room?.phase === "question" && room.wildcard === "saboteur" && me?.is_audience === false;
+  useEffect(() => {
+    if (!canReadClue || !session || !roomId || !startedAt) return;
+    let cancelled = false;
+    void readSaboteurClueFn({ data: { roomId, startedAt, sessionId: session.sessionId } })
+      .then((clue) => {
+        if (!cancelled && clue?.text) setSaboteurClue({ startedAt, text: clue.text });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [canReadClue, roomId, session, startedAt, readSaboteurClueFn]);
+
   if (!session || !room) {
     return (
       <main className="grid min-h-screen place-items-center bg-background px-6 text-center text-white/75">
@@ -473,18 +490,11 @@ function PlayPage() {
         : "neutral";
 
   // Wildcard derived state
-  const iAmSaboteur =
-    room.wildcard === "saboteur" &&
-    !!room.saboteur_session_id &&
-    me?.session_id === room.saboteur_session_id;
   const rankedAsc = allPlayers; // ascending by score
-  const myRankFromBottom = rankedAsc.findIndex((p) => p.session_id === me?.session_id);
-  const iAmLast = myRankFromBottom === 0 && rankedAsc.length > 1;
-  const leaderSessionId = rankedAsc.length ? rankedAsc[rankedAsc.length - 1].session_id : null;
-  const iAmLeader = Boolean(me?.session_id && leaderSessionId === me.session_id);
   const glitchActive =
-    !!room.glitch_active_until && new Date(room.glitch_active_until).getTime() > serverNow;
-  const buttonsScrambled = iAmLeader && glitchActive;
+    room.phase === "question" && room.wildcard === "glitch" &&
+    serverNow >= startMs && serverNow < Date.parse(room.glitch_active_until ?? "");
+  const wildcardRule = room.wildcard ? WILDCARD_RULES[room.wildcard as Wildcard] : null;
 
   const toggleAudience = async () => {
     if (!session) return;
@@ -496,18 +506,6 @@ function PlayPage() {
           sessionId: session.sessionId,
           isAudience: !isAudience,
         },
-      });
-    } catch {
-      /* ignore */
-    }
-  };
-
-  const glitchLeader = async () => {
-    if (!session) return;
-    Haptics.wrong();
-    try {
-      await triggerGlitchFn({
-        data: { roomCode: session.roomCode, sessionId: session.sessionId },
       });
     } catch {
       /* ignore */
@@ -673,36 +671,21 @@ function PlayPage() {
           ) : null
         ) : (
           <>
-            {/* Saboteur secret hint */}
-            {iAmSaboteur &&
-              room.phase === "question" &&
-              room.current_correct_index !== null &&
-              room.current_answers && (
-                <div className="rounded-2xl border-2 border-amber-300/80 bg-amber-300/15 p-3 text-center">
-                  <div className="text-[10px] uppercase tracking-[0.3em] text-amber-200">
-                    🕵 You are the Saboteur
-                  </div>
-                  <div className="mt-1 text-sm text-amber-100">
-                    Trick the room! Earn double points for every wrong answer your friends pick.
-                  </div>
-                  <div className="mt-2 font-mono text-base font-black text-amber-300">
-                    ✓ {room.current_answers[room.current_correct_index]}
-                  </div>
-                </div>
-              )}
-
-            {/* Glitch button — last place, round 10 */}
-            {room.wildcard === "glitch" &&
-              room.phase === "question" &&
-              iAmLast &&
-              !room.glitch_used && (
-                <button
-                  onClick={() => void glitchLeader()}
-                  className="rounded-2xl border-2 border-fuchsia-400/70 bg-fuchsia-500/25 px-4 py-3 text-sm font-black uppercase tracking-widest text-fuchsia-100 active:scale-[0.98]"
-                >
-                  ⚡ Glitch the leader (5s)
-                </button>
-              )}
+            {canReadClue && saboteurClue?.startedAt === room.question_started_at && (
+              <aside className="rounded-xl border border-violet-300/60 bg-violet-950 px-3 py-2 text-sm text-violet-100">
+                <p className="font-black">Your secret role: Saboteur</p>
+                <p>Pitch this decoy: {saboteurClue.text}</p>
+                <p>Earn 200 points for each opponent who locks a wrong answer.</p>
+              </aside>
+            )}
+            {room.phase === "reveal" && (
+              <WildcardOutcomeCard
+                key={room.question_started_at}
+                roomId={room.id}
+                startedAt={room.question_started_at}
+                wildcard={room.wildcard}
+              />
+            )}
 
             {/* 2x power-up shown only between rounds */}
             {!me?.used_2x &&
@@ -909,7 +892,7 @@ function PlayPage() {
                       text: "text-white/75",
                     },
                     sudden_drop: {
-                      label: "⚠️ Sudden Drop · 1.5× · 12s",
+                      label: "⚠️ Sudden Drop",
                       border: "border-cyan-400/60",
                       bg: "bg-cyan-500/15",
                       text: "text-cyan-200",
@@ -920,8 +903,20 @@ function PlayPage() {
                       bg: "bg-indigo-500/15",
                       text: "text-indigo-200",
                     },
+                    saboteur: {
+                      label: "🕵 Saboteur",
+                      border: "border-violet-400/60",
+                      bg: "bg-violet-500/15",
+                      text: "text-violet-200",
+                    },
+                    glitch: {
+                      label: "⚡ Glitch",
+                      border: "border-fuchsia-400/60",
+                      bg: "bg-fuchsia-500/15",
+                      text: "text-fuchsia-200",
+                    },
                     heist: {
-                      label: "💰 Heist · steal 50 from leader",
+                      label: "💰 Heist",
                       border: "border-yellow-400/60",
                       bg: "bg-yellow-500/15",
                       text: "text-yellow-200",
@@ -991,18 +986,19 @@ function PlayPage() {
                   </div>
                 )}
 
+                {reading && wildcardRule && (
+                  <p className="px-1 text-sm font-semibold text-amber-100">{wildcardRule}</p>
+                )}
+
                 {room.phase === "question" && (
                   <AnswerStatus message={answerStatus} tone={answerStatusTone} />
                 )}
 
-                <div
-                  className={`shrink-0 transition ${
-                    buttonsScrambled ? "rotate-1 scale-[1.02] blur-sm" : ""
-                  } ${reading ? "pointer-events-none opacity-50" : ""}`}
-                  style={buttonsScrambled ? { filter: "blur(8px) hue-rotate(80deg)" } : undefined}
-                >
+                <div className={`relative shrink-0 ${reading ? "pointer-events-none opacity-50" : ""}`}>
+                  {glitchActive && <GlitchOverlay />}
                   <AnswerGrid
                     disabled={!answersOpen}
+                    hideDropped={room.wildcard === "sudden_drop"}
                     labels={
                       (room.current_answers ?? ["", "", "", ""]) as [string, string, string, string]
                     }
@@ -1024,11 +1020,6 @@ function PlayPage() {
                   />
                 </div>
 
-                {buttonsScrambled && (
-                  <div className="absolute inset-x-0 top-1/2 z-30 -translate-y-1/2 text-center font-display text-3xl font-black tracking-widest text-fuchsia-300 drop-shadow">
-                    G̷L̷I̷T̷C̷H̷E̷D̷
-                  </div>
-                )}
                 {room.phase === "reveal" &&
                   me &&
                   me.last_answer_correct !== null &&

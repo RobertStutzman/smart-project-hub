@@ -35,6 +35,7 @@ type Props = {
   disabled?: boolean;
   labels?: [string, string, string, string] | string[];
   droppedIndexes?: number[];
+  hideDropped?: boolean;
   selectedIndex?: number | null;
   pendingIndex?: number | null;
   correctIndex?: number | null;
@@ -49,6 +50,7 @@ export function AnswerGrid({
   disabled,
   labels,
   droppedIndexes = [],
+  hideDropped = false,
   selectedIndex = null,
   pendingIndex = null,
   correctIndex = null,
@@ -61,6 +63,7 @@ export function AnswerGrid({
     <div className="grid w-full shrink-0 gap-2">
       {letters.map((letter, i) => {
         const dropped = droppedIndexes.includes(i);
+        if (dropped && hideDropped) return null;
         const selected = selectedIndex === i;
         const pending = pendingIndex === i;
         const inactive = dropped || disabled || pendingIndex !== null;

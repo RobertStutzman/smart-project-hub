@@ -1,6 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoom, joinRoom } from "./rooms.functions";
-import { endQuestion, lockAnswer, scoreFinalRound, startFinalQuestion } from "./game.functions";
+import {
+  dropWrongAnswer,
+  endQuestion,
+  lockAnswer,
+  nextQuestion,
+  readSaboteurClue,
+  scoreFinalRound,
+  startFinalQuestion,
+} from "./game.functions";
+import { playerSessionKey } from "./game-access.server";
+import { wildcardDeckForRoom } from "./wildcards";
 
 const { database } = vi.hoisted(() => ({
   database: { from: vi.fn(), rpc: vi.fn() },
@@ -27,6 +37,7 @@ function query(result: unknown) {
     eq: vi.fn().mockReturnThis(),
     neq: vi.fn().mockReturnThis(),
     not: vi.fn().mockReturnThis(),
+    in: vi.fn().mockReturnThis(),
     order: vi.fn().mockReturnThis(),
     limit: vi.fn().mockReturnThis(),
     insert: vi.fn().mockReturnThis(),
@@ -201,5 +212,175 @@ describe("release regressions", () => {
         p_host_key: expect.stringMatching(/^[a-f0-9]{64}$/),
       }),
     );
+  });
+});
+
+describe("wildcard rules", () => {
+  it.each([50, 20, 0])(
+    "settles exactly %i Heist points from a leader who misses",
+    async (balance) => {
+      const startedAt = "2026-12-12T18:00:00.000Z";
+      const leaderScore = balance === 50 ? 500 : balance;
+      query(
+        ok({
+          id: "room",
+          phase: "question",
+          wildcard: "heist",
+          question_started_at: startedAt,
+          question_duration_ms: 20_000,
+        }),
+      );
+      query(ok({ correct_index: 2 }));
+      query(
+        ok([
+          { id: "a-leader", nickname: "Leader", score: leaderScore, current_answer: 0 },
+          {
+            id: "fast",
+            nickname: "Fast",
+            score: 0,
+            current_answer: 2,
+            current_first_answer: 2,
+            current_answer_locked_at: startedAt,
+          },
+          {
+            id: "slow",
+            nickname: "Slow",
+            score: 0,
+            current_answer: 2,
+            current_first_answer: 2,
+            current_answer_locked_at: "2026-12-12T18:00:02.000Z",
+          },
+        ]),
+      );
+      database.rpc.mockResolvedValueOnce(ok(true));
+      await endQuestion({ data: host });
+      expect(database.rpc).toHaveBeenCalledWith(
+        "commit_wildcard_result",
+        expect.objectContaining({
+          p_wildcard_outcome: {
+            type: "heist",
+            leader: "Leader",
+            amount: balance,
+            winner: balance ? "Fast" : null,
+          },
+          p_players: expect.arrayContaining([
+            expect.objectContaining({
+              id: "a-leader",
+              score: leaderScore - balance,
+              current_round_score: balance ? -balance : 0,
+            }),
+          ]),
+        }),
+      );
+      const rows = database.rpc.mock.calls[0][1].p_players;
+      const fastest = rows.find((row: { id: string }) => row.id === "fast");
+      expect(fastest.score).toBe((balance > 0 ? 1250 : 1000) + balance);
+    },
+  );
+
+  it("keeps the leader's balance intact when the leader answers correctly", async () => {
+    const startedAt = "2026-12-12T18:00:00.000Z";
+    query(
+      ok({
+        id: "room",
+        phase: "question",
+        wildcard: "heist",
+        question_started_at: startedAt,
+        question_duration_ms: 20_000,
+      }),
+    );
+    query(ok({ correct_index: 2 }));
+    query(
+      ok([
+        {
+          id: "leader",
+          nickname: "Leader",
+          score: 500,
+          current_answer: 2,
+          current_answer_locked_at: startedAt,
+        },
+        {
+          id: "fast",
+          nickname: "Fast",
+          score: 0,
+          current_answer: 2,
+          current_answer_locked_at: startedAt,
+        },
+      ]),
+    );
+    database.rpc.mockResolvedValueOnce(ok(true));
+    await endQuestion({ data: host });
+    expect(database.rpc).toHaveBeenCalledWith(
+      "commit_wildcard_result",
+      expect.objectContaining({
+        p_wildcard_outcome: { type: "heist", leader: "Leader", amount: 0, winner: null },
+        p_players: expect.arrayContaining([expect.objectContaining({ id: "leader", score: 1500 })]),
+      }),
+    );
+  });
+
+  it("starts Sudden Drop with two choices for 12 seconds and blocks later drops", async () => {
+    const roomId = Array.from({ length: 500 }, (_, index) => `sudden-${index}`).find(
+      (id) => wildcardDeckForRoom(id)[0] === "sudden_drop",
+    );
+    expect(roomId).toBeDefined();
+    query(
+      ok({
+        id: roomId,
+        phase: "reveal",
+        round_number: 4,
+        asym_slot_index: 9,
+        difficulty_mode: "easy",
+      }),
+    );
+    query(ok([{ id: roomId }]));
+    query(ok());
+    query(ok([]));
+    query(
+      ok([
+        {
+          id: "q",
+          question_text: "Pick a letter",
+          correct_answer: "A",
+          wrong_1: "B",
+          wrong_2: "C",
+          wrong_3: "D",
+        },
+      ]),
+    );
+    query(ok());
+    query(ok());
+    const update = query(ok());
+    await expect(nextQuestion({ data: host })).resolves.toMatchObject({ wildcard: "sudden_drop" });
+    const room = update.update.mock.calls[0][0];
+    expect(room.question_duration_ms).toBe(12_000);
+    expect(new Set(room.dropped_indexes).size).toBe(2);
+    expect(room.dropped_indexes).not.toContain(room.current_correct_index);
+
+    query(ok({ id: roomId, wildcard: "sudden_drop", phase: "question" }));
+    query(ok({ correct_index: room.current_correct_index }));
+    await expect(dropWrongAnswer({ data: host })).resolves.toEqual({ ok: false, dropped: null });
+  });
+
+  it("returns a stable decoy only to the authenticated, active Saboteur", async () => {
+    const data = {
+      roomId: "20000000-0000-4000-8000-000000000000",
+      startedAt: "2026-12-12T18:00:00+00:00",
+      sessionId,
+    };
+    const choices = ["Oak", "Pine", "Birch", "Maple"];
+    query(ok({ current_answers: choices }));
+    const secret = query(ok({ correct_index: 2 }));
+    query(ok({ id: "player" }));
+    const clue = await readSaboteurClue({ data });
+    expect(secret.eq).toHaveBeenCalledWith("saboteur_session_id", playerSessionKey(sessionId));
+    expect(Object.keys(clue ?? {})).toEqual(["text"]);
+    expect(choices.filter((name) => name !== "Birch")).toContain(clue?.text);
+
+    query(ok({ current_answers: choices }));
+    query(ok(null));
+    await expect(
+      readSaboteurClue({ data: { ...data, sessionId: "another-player" } }),
+    ).resolves.toBeNull();
   });
 });

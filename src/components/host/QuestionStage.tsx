@@ -62,6 +62,7 @@ export const QuestionStage = memo(function QuestionStage({
   wildcard = null,
 }: Props) {
   const isMirror = wildcard === "mirror";
+  const twoChoices = wildcard === "sudden_drop";
   const isBlackout = wildcard === "blackout";
   const letters = useMemo<readonly string[]>(
     () => (isMirror ? mirrorLetters(questionText) : LETTERS),
@@ -138,10 +139,11 @@ export const QuestionStage = memo(function QuestionStage({
     const key = `${questionText}-${answers.join("|")}`;
     if (tickedRef.current === key) return;
     tickedRef.current = key;
-    for (let i = 0; i < answers.length; i++) {
+    const choiceCount = twoChoices ? 2 : answers.length;
+    for (let i = 0; i < choiceCount; i++) {
       window.setTimeout(() => play("tick"), 100 + i * 380);
     }
-  }, [showAnswers, questionText, answers]);
+  }, [showAnswers, questionText, answers, twoChoices]);
 
   // Heartbeat pulse near end of timer
   const [pulse, setPulse] = useState(false);
@@ -350,10 +352,10 @@ export const QuestionStage = memo(function QuestionStage({
         appearDelayMs={1250}
       />
 
-      {/* Answer panels — fixed 2x2 grid; cells NEVER reflow when shattered */}
-      <div className="relative z-10 grid min-h-0 flex-1 grid-cols-2 grid-rows-2 gap-3">
+      <div className={`relative z-10 grid min-h-0 flex-1 grid-cols-2 gap-3 ${twoChoices ? "grid-rows-1" : "grid-rows-2"}`}>
         {answers.map((label, i) => {
           const dropped = droppedIndexes.includes(i);
+          if (twoChoices && dropped) return null;
           const isCorrect = phase === "reveal" && correctIndex === i;
           const isWrongReveal = phase === "reveal" && correctIndex !== null && i !== correctIndex;
           const locks = lockedByIndex[i];

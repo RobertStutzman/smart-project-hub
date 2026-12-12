@@ -1,22 +1,10 @@
 import { useEffect, useState } from "react";
 
-type WildcardType =
-  | "lightning"
-  | "double_or_nothing"
-  | "first_blood"
-  | "underdog"
-  | "saboteur"
-  | "glitch"
-  | "roast"
-  | "sudden_drop"
-  | "mirror"
-  | "heist"
-  | "blackout";
+import { WILDCARD_RULES, type Wildcard as WildcardType } from "@/lib/wildcards";
 
 interface Config {
   icon: string;
   label: string;
-  rule: string;
   /** Tailwind color tokens for banner bg/border/text */
   bg: string;
   border: string;
@@ -29,7 +17,6 @@ const CONFIGS: Record<WildcardType, Config> = {
   lightning: {
     icon: "⚡",
     label: "Lightning",
-    rule: "2× points · 8 seconds",
     bg: "bg-amber-400/95",
     border: "border-amber-200",
     text: "text-amber-950",
@@ -38,7 +25,6 @@ const CONFIGS: Record<WildcardType, Config> = {
   double_or_nothing: {
     icon: "💀",
     label: "Double or Nothing",
-    rule: "Right doubles · Wrong −150",
     bg: "bg-rose-600/95",
     border: "border-rose-300",
     text: "text-rose-50",
@@ -47,7 +33,6 @@ const CONFIGS: Record<WildcardType, Config> = {
   first_blood: {
     icon: "🩸",
     label: "First Blood",
-    rule: "Only the fastest correct scores",
     bg: "bg-red-700/95",
     border: "border-red-300",
     text: "text-red-50",
@@ -56,7 +41,6 @@ const CONFIGS: Record<WildcardType, Config> = {
   underdog: {
     icon: "🐢",
     label: "Underdog Boost",
-    rule: "Last place plays for double",
     bg: "bg-emerald-600/95",
     border: "border-emerald-200",
     text: "text-emerald-50",
@@ -65,7 +49,6 @@ const CONFIGS: Record<WildcardType, Config> = {
   saboteur: {
     icon: "🕵",
     label: "Saboteur Round",
-    rule: "Trust no one",
     bg: "bg-violet-600/95",
     border: "border-violet-200",
     text: "text-violet-50",
@@ -74,7 +57,6 @@ const CONFIGS: Record<WildcardType, Config> = {
   glitch: {
     icon: "⚡",
     label: "Glitch Round",
-    rule: "Things are about to get weird",
     bg: "bg-fuchsia-600/95",
     border: "border-fuchsia-200",
     text: "text-fuchsia-50",
@@ -83,7 +65,6 @@ const CONFIGS: Record<WildcardType, Config> = {
   roast: {
     icon: "🔥",
     label: "Roast Vote",
-    rule: "Pick your victim",
     bg: "bg-orange-600/95",
     border: "border-orange-200",
     text: "text-orange-50",
@@ -92,7 +73,6 @@ const CONFIGS: Record<WildcardType, Config> = {
   sudden_drop: {
     icon: "⚠️",
     label: "Sudden Drop",
-    rule: "Two answers · 12s · 1.5×",
     bg: "bg-cyan-500/95",
     border: "border-cyan-200",
     text: "text-cyan-950",
@@ -101,7 +81,6 @@ const CONFIGS: Record<WildcardType, Config> = {
   mirror: {
     icon: "🪞",
     label: "Mirror Round",
-    rule: "Letters scrambled · Read the answers",
     bg: "bg-indigo-500/95",
     border: "border-indigo-200",
     text: "text-indigo-50",
@@ -110,7 +89,6 @@ const CONFIGS: Record<WildcardType, Config> = {
   heist: {
     icon: "💰",
     label: "Heist",
-    rule: "Correct = steal 50 from leader",
     bg: "bg-yellow-500/95",
     border: "border-yellow-200",
     text: "text-yellow-950",
@@ -119,7 +97,6 @@ const CONFIGS: Record<WildcardType, Config> = {
   blackout: {
     icon: "🌑",
     label: "Blackout",
-    rule: "Question hidden · Listen up",
     bg: "bg-slate-800/95",
     border: "border-slate-400",
     text: "text-slate-50",
@@ -179,7 +156,7 @@ export function WildcardBanner({
               Wildcard · {cfg.label}
             </span>
             <span className="text-[10px] font-bold uppercase tracking-[0.18em] opacity-85">
-              {cfg.rule}
+              {WILDCARD_RULES[wildcard as WildcardType]}
             </span>
           </div>
         </div>
@@ -211,7 +188,7 @@ export function WildcardPill({ wildcard }: { wildcard: string | null }) {
       <div className="flex flex-col items-start leading-tight">
         <span className="text-[9px] font-black uppercase tracking-[0.25em]">{cfg.label}</span>
         <span className="text-[9px] font-semibold uppercase tracking-[0.15em] opacity-85">
-          {cfg.rule}
+          {WILDCARD_RULES[wildcard as WildcardType]}
         </span>
       </div>
     </div>

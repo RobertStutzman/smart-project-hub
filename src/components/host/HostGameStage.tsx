@@ -22,6 +22,7 @@ import {
 } from "@/lib/game.functions";
 import { FinalIntroStage } from "./FinalIntroStage";
 import { GlitchOverlay } from "./GlitchOverlay";
+import { WildcardOutcomeCard } from "@/components/WildcardOutcome";
 import { AsymSubmitStage, AsymVoteStage, AsymRevealStage } from "./AsymStages";
 import { computeAsymDeltas } from "@/lib/asymmetry";
 
@@ -345,12 +346,13 @@ export function HostGameStage({ room }: Props) {
     const url = state?.current_question_tts_url ?? null;
     const phase = state?.phase;
     const wildcard = state?.wildcard ?? null;
-    // Only play during actual question phases, and only once per question
-    if (!qid || !url || (phase !== "question" && phase !== "final_question")) {
+    const startedAt = state?.question_started_at;
+    if ((!wildcard && !url) || !startedAt || (phase !== "question" && phase !== "final_question")) {
       return;
     }
-    if (lastPlayedQuestionIdRef.current === qid) return;
-    lastPlayedQuestionIdRef.current = qid;
+    const key = `${qid ?? ""}:${startedAt}`;
+    if (lastPlayedQuestionIdRef.current === key) return;
+    lastPlayedQuestionIdRef.current = key;
 
     // Stop any previous question read
     if (questionTtsAudioRef.current) {
@@ -388,9 +390,11 @@ export function HostGameStage({ room }: Props) {
           void speakAsElf(explainer, {
             preset: "hype",
             interrupt: false,
+            deadline: Date.parse(startedAt) - 1500,
           });
         }
       }
+      if (!url) return;
       void playVoiceUrl(url, {
         interrupt: false,
         priority: 1, // host question read — never let a P2 roast preempt
@@ -404,7 +408,13 @@ export function HostGameStage({ room }: Props) {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [state?.current_question_id, state?.current_question_tts_url, state?.phase, state?.wildcard]);
+  }, [
+    state?.current_question_id,
+    state?.current_question_tts_url,
+    state?.phase,
+    state?.question_started_at,
+    state?.wildcard,
+  ]);
 
   // Stop any lingering question read when leaving question phases
   useEffect(() => {
@@ -517,8 +527,10 @@ export function HostGameStage({ room }: Props) {
 
     // schedule drops based on ELAPSED time so the elimination sequence
     // always plays out, regardless of how fast players lock in.
-    // Lightning round: no drops — answer right or wrong, no help.
-    const skipDrops = state.wildcard === "lightning";
+    const skipDrops =
+      state.wildcard === "lightning" ||
+      state.wildcard === "sudden_drop" ||
+      state.wildcard === "saboteur";
     if (!skipDrops)
       DROP_AT_ELAPSED_S.forEach((thresholdElapsed, idx) => {
         if (elapsedS >= thresholdElapsed && !droppedRef.current.has(idx)) {
@@ -1554,15 +1566,15 @@ export function HostGameStage({ room }: Props) {
 
         <RoundSplash round={Math.min(4, Math.ceil((state.round_number ?? 1) / 5))} />
 
-        {/* Glitch wildcard: big-screen RGB-split + scanlines + chyron */}
-        {state.phase === "question" && state.wildcard === "glitch" && (
-          <GlitchOverlay
-            activeUntil={state.glitch_active_until}
-            leaderName={
-              [...players]
-                .filter((p) => !p.is_audience)
-                .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))[0]?.nickname ?? null
-            }
+        {state.phase === "question" && state.wildcard === "glitch" &&
+          now >= startMs && now < Date.parse(state.glitch_active_until ?? "") && <GlitchOverlay />}
+        {state.phase === "reveal" && (
+          <WildcardOutcomeCard
+            key={state.question_started_at}
+            roomId={state.id}
+            startedAt={state.question_started_at}
+            wildcard={state.wildcard}
+            className="pointer-events-none absolute left-1/2 top-4 z-[60] w-max max-w-[90%] -translate-x-1/2 text-center text-lg sm:text-2xl"
           />
         )}
       </>
