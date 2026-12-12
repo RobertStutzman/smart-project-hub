@@ -5,6 +5,7 @@ import { ShatteredFaces } from "./ShatteredFaces";
 import { ShutterTransition } from "./ShutterTransition";
 import { CategoryReveal } from "./CategoryReveal";
 import { mirrorLetters } from "@/lib/wildcards";
+import { revealRanks } from "@/lib/reveal";
 import { emitDebug } from "@/lib/debug-bus";
 
 type Player = {
@@ -12,6 +13,8 @@ type Player = {
   nickname: string;
   avatar_url: string | null;
   current_answer: number | null;
+  score?: number;
+  current_round_score?: number;
   is_audience?: boolean;
 };
 
@@ -211,6 +214,22 @@ export const QuestionStage = memo(function QuestionStage({
   }, [phase, questionNumber]);
   const showFullscreenReveal =
     phase === "reveal" && revealStage === "fullscreen" && correctIndex != null;
+
+  const spotlight = useMemo(() => {
+    if (!showFullscreenReveal || correctIndex === null) return null;
+    const correct = lockedByIndex[correctIndex] ?? [];
+    if (correct.length === 1 && players.length > 1) {
+      return `Only ${correct[0].nickname} got it right`;
+    }
+    const ranked = players.flatMap((player) =>
+      player.score === undefined ? [] : [{ ...player, score: player.score }],
+    );
+    const mover = ranked
+      .map((player) => ({ name: player.nickname, ...revealRanks(ranked, player) }))
+      .filter(({ before, after }) => before - after >= 2)
+      .sort((a, b) => (b.before - b.after) - (a.before - a.after))[0];
+    return mover ? `${mover.name} jumps from #${mover.before} to #${mover.after}` : null;
+  }, [showFullscreenReveal, correctIndex, lockedByIndex, players]);
 
   // Per-cell "has the falling tile hit the floor?" gate — debris fires at impact.
   const [impacted, setImpacted] = useState<boolean[]>([false, false, false, false]);
@@ -524,7 +543,7 @@ export const QuestionStage = memo(function QuestionStage({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-8 overflow-y-auto px-8 py-12 sm:px-16"
+            className="absolute inset-0 z-40 flex flex-col items-center justify-center-safe gap-4 overflow-y-auto px-6 py-8 sm:gap-6 sm:px-12"
             style={{
               background:
                 "radial-gradient(ellipse 90% 70% at 50% 40%, oklch(0.20 0.06 270 / 0.98), oklch(0.06 0.02 270) 80%)",
@@ -542,13 +561,49 @@ export const QuestionStage = memo(function QuestionStage({
                 Correct answer
               </div>
               <div
-                className="mt-4 bg-gradient-to-b from-amber-100 via-amber-200 to-amber-400 bg-clip-text font-display text-5xl font-black uppercase leading-[1.05] tracking-tight text-transparent drop-shadow-[0_8px_50px_rgba(251,191,36,0.45)] sm:text-6xl lg:text-7xl xl:text-8xl"
+                className="mt-2 bg-gradient-to-b from-amber-100 via-amber-200 to-amber-400 bg-clip-text font-display text-4xl font-black uppercase leading-[1.05] tracking-tight text-transparent drop-shadow-[0_8px_50px_rgba(251,191,36,0.45)] sm:text-5xl lg:text-6xl"
                 style={{ textWrap: "balance" as never }}
               >
-                {LETTERS[correctIndex!]}. {answers[correctIndex!]}
+                {letters[correctIndex!]}. {answers[correctIndex!]}
               </div>
               <div className="mx-auto mt-5 h-[3px] w-40 rounded-full bg-gradient-to-r from-transparent via-amber-300 to-transparent" />
             </motion.div>
+
+            {lockedCount > 0 && (
+              <motion.section
+                aria-label="Answer breakdown"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.35, duration: 0.25 }}
+                className="mx-auto w-full max-w-3xl"
+              >
+                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                  <h3 className="font-bold text-white">How the room answered</h3>
+                  {spotlight && <p className="font-bold text-amber-200">{spotlight}</p>}
+                </div>
+                <ul className={`grid gap-2 ${twoChoices ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-4"}`}>
+                  {answers.map((_, index) => {
+                    if (twoChoices && droppedIndexes.includes(index)) return null;
+                    const count = lockedByIndex[index]?.length ?? 0;
+                    const percent = Math.round((count / lockedCount) * 100);
+                    return (
+                      <li key={index} className="rounded-xl border border-white/15 bg-white/5 p-2.5">
+                        <div className="flex items-center justify-between gap-2 font-mono text-sm">
+                          <span className={index === correctIndex ? "font-bold text-emerald-300" : "text-white"}>{letters[index]}</span>
+                          <span className="text-white">{percent}% <span className="text-white/70">({count})</span></span>
+                        </div>
+                        <div aria-hidden="true" className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/15">
+                          <div
+                            className={`h-full rounded-full ${index === correctIndex ? "bg-emerald-300" : "bg-white/55"}`}
+                            style={{ width: `${percent}%` }}
+                          />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </motion.section>
+            )}
 
             {/* Did You Know */}
             {explanation && explanation.trim().length > 0 && (
@@ -556,13 +611,13 @@ export const QuestionStage = memo(function QuestionStage({
                 initial={{ y: 24, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ duration: 0.55, delay: 0.25, ease: [0.22, 1, 0.36, 1] }}
-                className="mx-auto w-full max-w-5xl rounded-3xl border-2 border-amber-300/40 bg-gradient-to-br from-amber-400/15 via-amber-500/[0.06] to-transparent px-8 py-7 shadow-[0_30px_120px_-30px_rgba(251,191,36,0.45)] backdrop-blur-xl sm:px-12 sm:py-9"
+                className="mx-auto w-full max-w-5xl rounded-3xl border-2 border-amber-300/40 bg-gradient-to-br from-amber-400/15 via-amber-500/[0.06] to-transparent px-4 py-3 sm:px-8 sm:py-4"
               >
                 <div className="text-center text-xs font-bold uppercase tracking-[0.5em] text-amber-300">
                   💡 Did you know?
                 </div>
                 <div
-                  className="mt-5 text-center font-display text-2xl font-semibold leading-snug text-white sm:text-3xl lg:text-4xl"
+                  className="mt-2 text-center text-base font-semibold leading-snug text-white sm:text-lg lg:text-xl"
                   style={{ textWrap: "balance" as never }}
                 >
                   {explanation}

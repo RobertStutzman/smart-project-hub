@@ -28,6 +28,8 @@ import { Haptics } from "@/hooks/use-haptics";
 import { play, stopMusic } from "@/lib/sound-engine";
 import { AccessibilityToggle } from "@/components/AccessibilityToggle";
 import { PlayerWagerStage } from "@/components/play/PlayerWagerStage";
+import { PlayerAnswerReveal } from "@/components/play/PlayerAnswerReveal";
+import { revealRanks } from "@/lib/reveal";
 import { PlayerVictoryScreen } from "@/components/play/PlayerVictoryScreen";
 import { t } from "@/lib/i18n";
 import {
@@ -138,6 +140,7 @@ type LobbyPlayer = {
   nickname: string;
   avatar_url: string | null;
   score: number;
+  current_round_score?: number;
 };
 
 const ROOM_STATE_COLUMNS =
@@ -236,11 +239,12 @@ function PlayPage() {
         }
       };
       let roomRevision = 0;
+      let refreshedReveal: string | null = null;
       const loadAllPlayers = async () => {
         const revision = playerRevision;
         const { data: rows } = await supabase
           .from("players")
-          .select("id, session_id, nickname, avatar_url, score")
+          .select("id, session_id, nickname, avatar_url, score, current_round_score")
           .eq("room_id", roomId)
           .eq("is_audience", false)
           .order("score", { ascending: true });
@@ -271,7 +275,13 @@ function PlayPage() {
           (payload) => {
             if (cancelled) return;
             roomRevision++;
-            setRoom(payload.new as RoomState);
+            const nextRoom = payload.new as RoomState;
+            setRoom(nextRoom);
+            if (nextRoom.phase === "reveal" && nextRoom.question_started_at !== refreshedReveal) {
+              refreshedReveal = nextRoom.question_started_at;
+              void loadAllPlayers();
+              void refreshSelf();
+            }
           },
         )
         .on(
@@ -853,7 +863,39 @@ function PlayPage() {
                   )}
                 </div>
               </div>
-            ) : room.phase === "question" || room.phase === "reveal" ? (
+            ) : room.phase === "reveal" ? (
+              <>
+                {me && (
+                  <PlayerAnswerReveal
+                    correct={me.last_answer_correct}
+                    answer={
+                      room.current_correct_index === null
+                        ? null
+                        : room.current_answers?.[room.current_correct_index] ?? null
+                    }
+                    points={me.current_round_score}
+                    score={me.score}
+                    rank={
+                      allPlayers.some((player) => player.id === me.id)
+                        ? revealRanks(allPlayers, me)
+                        : null
+                    }
+                    wildcard={room.wildcard}
+                  />
+                )}
+                {room.current_explanation &&
+                  room.current_explanation.trim().length > 0 && (
+                    <div className="max-h-[28vh] shrink-0 overflow-y-auto rounded-3xl border-2 border-amber-300/60 bg-gradient-to-br from-amber-400/20 to-amber-600/10 p-3 text-center shadow-[0_10px_40px_-15px_rgba(251,191,36,0.5)] animate-scale-in">
+                      <div className="text-[10px] font-bold uppercase tracking-[0.35em] text-amber-300">
+                        💡 Did you know?
+                      </div>
+                      <div className="mt-1.5 text-sm font-semibold leading-relaxed text-amber-50 sm:text-base">
+                        {room.current_explanation}
+                      </div>
+                    </div>
+                  )}
+              </>
+            ) : room.phase === "question" ? (
               <>
                 {(() => {
                   const WILDCARD_TOP: Record<
@@ -1005,9 +1047,7 @@ function PlayPage() {
                     droppedIndexes={Array.from(
                       new Set([...(room.dropped_indexes ?? []), ...wrongPicks]),
                     )}
-                    selectedIndex={
-                      room.phase === "reveal" ? me?.current_answer ?? null : selectedIndex
-                    }
+                    selectedIndex={selectedIndex}
                     pendingIndex={pendingIndex}
                     correctIndex={
                       typeof room.current_correct_index === "number" &&
@@ -1020,61 +1060,6 @@ function PlayPage() {
                   />
                 </div>
 
-                {room.phase === "reveal" &&
-                  me &&
-                  me.last_answer_correct !== null &&
-                  me.last_answer_correct !== undefined && (
-                    <div
-                      className={`flex shrink-0 items-center justify-between gap-3 rounded-2xl border-2 px-3 py-2 backdrop-blur animate-scale-in ${
-                        me.last_answer_correct
-                          ? "border-emerald-400/70 bg-emerald-500/15 shadow-[0_0_30px_oklch(0.7_0.2_150/0.4)]"
-                          : "border-rose-400/70 bg-rose-500/15"
-                      }`}
-                    >
-                      <div>
-                        <div
-                          className={`text-[10px] font-black uppercase tracking-[0.35em] ${me.last_answer_correct ? "text-emerald-200" : "text-rose-200"}`}
-                        >
-                          {me.last_answer_correct ? "✓ Correct" : "✗ Wrong"}
-                        </div>
-                        <div className="mt-0.5 text-xs font-semibold text-foreground/85">
-                          {me.last_answer_correct ? "Nice lock-in." : "Shake it off."}
-                        </div>
-                      </div>
-                      <div className="text-right leading-none">
-                        <div
-                          className={`font-mono text-2xl font-black ${(me.current_round_score ?? 0) > 0 ? "text-emerald-300" : "text-rose-300"}`}
-                        >
-                          {(me.current_round_score ?? 0) > 0 ? "+" : ""}
-                          {me.current_round_score ?? 0}
-                        </div>
-                        <div className="mt-0.5 text-[9px] font-bold uppercase tracking-[0.25em] text-white/75">
-                          score {me.score}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                {/* "Next question incoming…" — only show when there's NO
-                    explanation, otherwise the Did-you-know box already
-                    covers the gap and the extra line wastes height. */}
-                {room.phase === "reveal" &&
-                  !(room.current_explanation && room.current_explanation.trim().length > 0) && (
-                    <div className="text-center text-xs uppercase tracking-[0.25em] text-white/75 animate-pulse">
-                      Next question incoming…
-                    </div>
-                  )}
-                {room.phase === "reveal" &&
-                  room.current_explanation &&
-                  room.current_explanation.trim().length > 0 && (
-                    <div className="max-h-[28vh] shrink-0 overflow-y-auto rounded-3xl border-2 border-amber-300/60 bg-gradient-to-br from-amber-400/20 to-amber-600/10 p-3 text-center shadow-[0_10px_40px_-15px_rgba(251,191,36,0.5)] animate-scale-in">
-                      <div className="text-[10px] font-bold uppercase tracking-[0.35em] text-amber-300">
-                        💡 Did you know?
-                      </div>
-                      <div className="mt-1.5 text-sm font-semibold leading-relaxed text-amber-50 sm:text-base">
-                        {room.current_explanation}
-                      </div>
-                    </div>
-                  )}
               </>
             ) : room.phase === "asym_intro" ? (
               <div className="grid flex-1 place-items-center rounded-3xl border-2 border-fuchsia-400/60 bg-gradient-to-br from-fuchsia-600/20 via-black to-black p-6 text-center">

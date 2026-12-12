@@ -739,7 +739,8 @@ export const endQuestion = createServerFn({ method: "POST" })
       return {
         id: u.id,
         score: u.score,
-        current_round_score: u.current_round_score,
+        // Report the change that actually landed, including the zero-point floor.
+        current_round_score: u.score - (orig?.score ?? 0),
         streak_count: u.streak_count,
         last_answer_correct: u.last_answer_correct,
         used_2x: u.used_2x,
