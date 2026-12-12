@@ -453,6 +453,16 @@ function PlayPage() {
   const activeAnswerPhase = room.phase === "question" || finalAnswerPhase || suddenDeathPhase;
   const answerKey = `${room.id}:${room.phase}:${room.round_number}:${room.question_started_at}`;
   const feedback = answerFeedback?.key === answerKey ? answerFeedback : undefined;
+  const questionAnswerKey = `${room.id}:question:${room.round_number}:${room.question_started_at}`;
+  const submittedThisQuestion =
+    answerFeedback?.key === questionAnswerKey &&
+    (answerFeedback.saved !== undefined || answerFeedback.pending !== undefined);
+  const awaitingPersonalScore =
+    room.phase === "reveal" &&
+    room.wildcard !== "roast" &&
+    room.wildcard !== "saboteur" &&
+    me?.last_answer_correct === null &&
+    (me.current_answer !== null || submittedThisQuestion);
   const serverIndex = finalAnswerPhase ? me?.final_answer : me?.current_answer;
   const serverLock = finalAnswerPhase ? me?.final_locked_at : me?.current_answer_locked_at;
   const latestServerAnswer =
@@ -865,7 +875,9 @@ function PlayPage() {
               </div>
             ) : room.phase === "reveal" ? (
               <>
-                {me && (
+                {awaitingPersonalScore ? (
+                  <AnswerStatus message="Scoring your answer…" />
+                ) : me && (
                   <PlayerAnswerReveal
                     correct={me.last_answer_correct}
                     answer={
