@@ -3,7 +3,7 @@ import { play, playEvent, playWagerBed, stopWagerBed } from "@/lib/sound-engine"
 
 import { useStaggeredReveal, useRevealStages, useCountUp } from "@/hooks/useFinalRoundFx";
 
-const WAGER_DURATION_S = 30;
+import { FINAL_WAGER_SECONDS } from "@/lib/final-wager";
 
 type Player = {
   id: string;
@@ -18,7 +18,9 @@ type Player = {
 };
 
 // ─── Wager stage ────────────────────────────────────────────────────────
-export function FinalWagerStage({ players }: { players: Player[] }) {
+type WagerPlayer = Pick<Player, "id" | "nickname" | "score" | "is_audience" | "final_locked_at">;
+
+export function FinalWagerStage({ players, silent = false }: { players: WagerPlayer[]; silent?: boolean }) {
   const live = useMemo(() => players.filter((p) => !p.is_audience), [players]);
   const locked = useMemo(() => live.filter((p) => !!p.final_locked_at).length, [live]);
   const total = live.length;
@@ -27,20 +29,22 @@ export function FinalWagerStage({ players }: { players: Player[] }) {
   // Spectacular FINAL ROUND slam on mount + wager bed loop while wagering.
   const [slamPhase, setSlamPhase] = useState<"hidden" | "slam" | "linger" | "done">("hidden");
   useEffect(() => {
-    playEvent("final");
+    if (!silent) playEvent("final");
     setSlamPhase("slam");
     const t1 = window.setTimeout(() => setSlamPhase("linger"), 900);
     const t2 = window.setTimeout(() => setSlamPhase("done"), 2200);
-    const t3 = window.setTimeout(() => playWagerBed(0.32), 2400);
+    const t3 = window.setTimeout(() => { if (!silent) playWagerBed(0.32); }, 2400);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
       window.clearTimeout(t3);
-      stopWagerBed(500);
-      // Flush queued Vox so it doesn't bleed into the next stage.
-      void import("@/lib/elf-voice").then((m) => m.cancelElfSpeech());
+      if (!silent) {
+        stopWagerBed(500);
+        // Flush queued Vox so it doesn't bleed into the next stage.
+        void import("@/lib/elf-voice").then((m) => m.cancelElfSpeech());
+      }
     };
-  }, []);
+  }, [silent]);
 
   // Mount-based 30s wager countdown (matches the host's auto-advance window).
   const [startMs] = useState(() => Date.now());
@@ -49,19 +53,13 @@ export function FinalWagerStage({ players }: { players: Player[] }) {
     const id = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(id);
   }, []);
-  const secondsLeft = Math.max(0, Math.ceil(WAGER_DURATION_S - (now - startMs) / 1000));
-  const progress = Math.min(1, (now - startMs) / (WAGER_DURATION_S * 1000));
+  const secondsLeft = Math.max(0, Math.ceil(FINAL_WAGER_SECONDS - (now - startMs) / 1000));
+  const progress = Math.min(1, (now - startMs) / (FINAL_WAGER_SECONDS * 1000));
   const danger = secondsLeft <= 5;
-
-  // Animate the locked counter so it punches up as wagers come in.
-  const animatedLocked = useCountUp(locked, 400);
-
-  // All-in callouts: any top-3 player who wagered their entire score.
-  const allIn = top3.filter((p) => p.final_wager > 0 && p.final_wager === p.score);
 
   return (
     <div
-      className={`relative grid h-full grid-cols-2 gap-8 overflow-hidden bg-gradient-to-br from-black via-[oklch(0.12_0.05_280)] to-black p-10 text-white ${slamPhase === "slam" ? "final-slam-shake" : ""}`}
+      className={`relative grid h-full grid-cols-2 gap-3 overflow-hidden bg-gradient-to-br from-black via-[oklch(0.12_0.05_280)] to-black p-4 sm:gap-8 sm:p-8 text-white ${slamPhase === "slam" ? "final-slam-shake" : ""}`}
     >
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,oklch(0.85_0.18_85/0.18),transparent_60%)]" />
 
@@ -99,15 +97,6 @@ export function FinalWagerStage({ players }: { players: Player[] }) {
         style={{ ["--hb" as string]: danger ? "0.55s" : "1.4s" } as React.CSSProperties}
       />
 
-      {/* All-in ribbon */}
-      {allIn.length > 0 && (
-        <div className="absolute left-1/2 top-3 z-30 -translate-x-1/2">
-          <div className="final-allin-pulse rounded-full bg-gradient-to-r from-rose-500 via-amber-400 to-rose-500 px-5 py-1.5 text-xs font-black uppercase tracking-[0.35em] text-black shadow-[0_0_30px_oklch(0.7_0.2_30/0.6)]">
-            ⚠ All in — {allIn.map((p) => p.nickname).join(" · ")}
-          </div>
-        </div>
-      )}
-
       {/* Standings */}
       <div className="relative">
         <div className="text-[10px] font-bold uppercase tracking-[0.5em] text-amber-300/90">
@@ -124,9 +113,9 @@ export function FinalWagerStage({ players }: { players: Player[] }) {
                 <span className="font-display text-2xl font-black text-amber-300">
                   {["①", "②", "③"][i]}
                 </span>
-                <span className="text-lg font-bold">{p.nickname}</span>
+                <span className="truncate text-sm font-bold sm:text-lg">{p.nickname}</span>
               </div>
-              <span className="font-mono text-xl font-black">{p.score}</span>
+              <span className="font-mono text-sm font-black sm:text-xl">{p.score.toLocaleString()}</span>
             </div>
           ))}
         </div>
@@ -145,29 +134,23 @@ export function FinalWagerStage({ players }: { players: Player[] }) {
               ? "text-rose-300 drop-shadow-[0_0_30px_oklch(0.7_0.25_25/0.7)]"
               : "text-amber-200 drop-shadow-[0_0_30px_oklch(0.85_0.20_70/0.5)]"
           }`}
-          style={{ fontSize: danger ? "10rem" : "8rem" }}
+          style={{ fontSize: danger ? "clamp(3rem, 12vw, 10rem)" : "clamp(3rem, 10vw, 8rem)" }}
         >
           {secondsLeft}
         </div>
         <div className="text-[10px] uppercase tracking-[0.4em] text-white/50">seconds to lock</div>
 
         {/* Progress bar */}
-        <div className="mt-6 h-2 w-64 overflow-hidden rounded-full bg-white/10">
+        <div className="mt-4 h-2 w-full max-w-64 overflow-hidden rounded-full bg-white/10">
           <div
             className={`h-full transition-all ${danger ? "bg-rose-400" : "bg-amber-300"}`}
             style={{ width: `${progress * 100}%` }}
           />
         </div>
 
-        {/* Animated locked counter */}
-        <div className="mt-6 flex items-baseline gap-2">
-          <span className="font-mono text-5xl font-black tabular-nums text-amber-200">
-            {animatedLocked}
-          </span>
-          <span className="text-lg font-bold text-white/50">/ {total}</span>
-          <span className="ml-2 text-xs uppercase tracking-[0.3em] text-amber-200/60">
-            wagers locked
-          </span>
+        <div role="status" className="mt-5 rounded-xl border border-amber-300/30 bg-black/40 px-4 py-2 text-sm font-bold text-amber-100">
+          <span className="font-mono text-xl text-amber-200">{locked} of {total}</span>
+          {" "}wagers locked
         </div>
       </div>
     </div>

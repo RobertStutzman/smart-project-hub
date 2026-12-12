@@ -582,16 +582,11 @@ function PlayPage() {
     }
   };
 
-  const sendWager = async () => {
-    if (!session) return;
-    Haptics.tap();
-    try {
-      await submitWagerFn({
-        data: { roomCode: session.roomCode, sessionId: session.sessionId, wager: wagerDraft },
-      });
-    } catch {
-      toast.error("Wager not saved. Try again if time is left.");
-    }
+  const sendWager = async (wager: number) => {
+    const result = await submitWagerFn({
+      data: { roomCode: session.roomCode, sessionId: session.sessionId, wager },
+    });
+    return result.wager;
   };
 
   return (
@@ -758,23 +753,14 @@ function PlayPage() {
               </div>
             ) : room.phase === "final_wager" ? (
               <>
-                {me?.comeback_bonus && (
-                  <div className="rounded-2xl border-2 border-emerald-400/70 bg-gradient-to-br from-emerald-500/25 to-teal-500/15 p-3 text-center shadow-[0_10px_30px_-10px_rgba(16,185,129,0.6)] animate-scale-in">
-                    <div className="text-[10px] font-black uppercase tracking-[0.3em] text-emerald-200">
-                      🚀 Comeback Bonus
-                    </div>
-                    <div className="mt-1 text-sm font-semibold text-emerald-50">
-                      1.5× on your wager if you nail this. No pressure.
-                    </div>
-                  </div>
-                )}
                 <PlayerWagerStage
                   score={me?.score ?? 0}
                   wagerDraft={wagerDraft}
                   setWagerDraft={setWagerDraft}
                   locked={!!me?.final_locked_at}
                   lockedWager={me?.final_wager ?? 0}
-                  onLock={() => void sendWager()}
+                  comebackBonus={me?.comeback_bonus}
+                  onLock={sendWager}
                 />
               </>
             ) : room.phase === "sudden_death" ? (

@@ -1,3 +1,4 @@
+import { getFinalWagerOutcome } from "./final-wager";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoom, joinRoom } from "./rooms.functions";
 import {
@@ -382,5 +383,20 @@ describe("wildcard rules", () => {
     await expect(
       readSaboteurClue({ data: { ...data, sessionId: "another-player" } }),
     ).resolves.toBeNull();
+  });
+});
+
+it("projects the same rounded comeback bonus and capped wager as final scoring", () => {
+  expect(getFinalWagerOutcome(2205, 551, true)).toEqual({
+    wager: 551,
+    gain: 827,
+    ifCorrect: 3032,
+    ifWrong: 1654,
+  });
+  expect(getFinalWagerOutcome(100, 150, false)).toEqual({
+    wager: 100,
+    gain: 100,
+    ifCorrect: 200,
+    ifWrong: 0,
   });
 });

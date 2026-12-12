@@ -1,3 +1,4 @@
+import { FINAL_WAGER_LIMIT, getFinalWagerOutcome } from "./final-wager";
 import { hostSessionKey, playerSessionKey } from "./game-access.server";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -1078,7 +1079,7 @@ export const submitWager = createServerFn({ method: "POST" })
     z.object({
       roomCode: z.string().length(4),
       sessionId: z.string().min(8).max(128),
-      wager: z.number().int().min(0).max(1000000),
+      wager: z.number().int().min(0).max(FINAL_WAGER_LIMIT),
     }).parse,
   )
   .handler(async ({ data }) => {
@@ -1096,7 +1097,7 @@ export const submitWager = createServerFn({ method: "POST" })
       .eq("session_id", playerSessionKey(data.sessionId))
       .maybeSingle();
     if (!p) throw new Error("Player not found");
-    const wager = Math.max(0, Math.min(data.wager, p.score ?? 0));
+    const { wager } = getFinalWagerOutcome(p.score ?? 0, data.wager, false);
     const { error } = await supabaseAdmin
       .from("players")
       .update({ final_wager: wager, final_locked_at: new Date().toISOString() })
@@ -1200,12 +1201,11 @@ export const scoreFinalRound = createServerFn({ method: "POST" })
     const finalRows = (players ?? []).map((p) => {
       // Re-clamp wager at scoring time against the current score, in case
       // anything adjusted the score between wager-lock and here.
-      const wager = Math.min(p.final_wager ?? 0, Math.max(0, p.score ?? 0));
+      const { wager, gain } = getFinalWagerOutcome(p.score ?? 0, p.final_wager ?? 0, !!p.comeback_bonus);
       const picked = p.final_answer;
       const answered = picked !== null && picked !== undefined;
       const isCorrect = answered && picked === correctIdx;
-      const boost = (p as { comeback_bonus?: boolean }).comeback_bonus ? 1.5 : 1;
-      const delta = !answered ? -wager : isCorrect ? Math.round(wager * boost) : -wager;
+      const delta = isCorrect ? gain : -wager;
       return {
         id: p.id,
         payload: {

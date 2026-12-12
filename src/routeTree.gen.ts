@@ -19,6 +19,7 @@ import { Route as HostRouteImport } from './routes/host'
 import { Route as JoinRouteImport } from './routes/join'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PlayRouteImport } from './routes/play'
+import { Route as PreviewFinalDropRouteImport } from './routes/preview-final-drop'
 import { Route as PreviewGameplayRouteImport } from './routes/preview-gameplay'
 import { Route as PreviewIntroRouteImport } from './routes/preview-intro'
 import { Route as PreviewQuestionRouteImport } from './routes/preview-question'
@@ -83,6 +84,11 @@ const LoginRoute = LoginRouteImport.update({
 const PlayRoute = PlayRouteImport.update({
   id: '/play',
   path: '/play',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PreviewFinalDropRoute = PreviewFinalDropRouteImport.update({
+  id: '/preview-final-drop',
+  path: '/preview-final-drop',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PreviewGameplayRoute = PreviewGameplayRouteImport.update({
@@ -181,6 +187,7 @@ export interface FileRoutesByFullPath {
   '/join': typeof JoinRoute
   '/login': typeof LoginRoute
   '/play': typeof PlayRoute
+  '/preview-final-drop': typeof PreviewFinalDropRoute
   '/preview-gameplay': typeof PreviewGameplayRoute
   '/preview-intro': typeof PreviewIntroRoute
   '/preview-question': typeof PreviewQuestionRoute
@@ -208,6 +215,7 @@ export interface FileRoutesByTo {
   '/join': typeof JoinRoute
   '/login': typeof LoginRoute
   '/play': typeof PlayRoute
+  '/preview-final-drop': typeof PreviewFinalDropRoute
   '/preview-gameplay': typeof PreviewGameplayRoute
   '/preview-intro': typeof PreviewIntroRoute
   '/preview-question': typeof PreviewQuestionRoute
@@ -237,6 +245,7 @@ export interface FileRoutesById {
   '/join': typeof JoinRoute
   '/login': typeof LoginRoute
   '/play': typeof PlayRoute
+  '/preview-final-drop': typeof PreviewFinalDropRoute
   '/preview-gameplay': typeof PreviewGameplayRoute
   '/preview-intro': typeof PreviewIntroRoute
   '/preview-question': typeof PreviewQuestionRoute
@@ -266,6 +275,7 @@ export interface FileRouteTypes {
     | '/join'
     | '/login'
     | '/play'
+    | '/preview-final-drop'
     | '/preview-gameplay'
     | '/preview-intro'
     | '/preview-question'
@@ -293,6 +303,7 @@ export interface FileRouteTypes {
     | '/join'
     | '/login'
     | '/play'
+    | '/preview-final-drop'
     | '/preview-gameplay'
     | '/preview-intro'
     | '/preview-question'
@@ -321,6 +332,7 @@ export interface FileRouteTypes {
     | '/join'
     | '/login'
     | '/play'
+    | '/preview-final-drop'
     | '/preview-gameplay'
     | '/preview-intro'
     | '/preview-question'
@@ -350,6 +362,7 @@ export interface RootRouteChildren {
   JoinRoute: typeof JoinRoute
   LoginRoute: typeof LoginRoute
   PlayRoute: typeof PlayRoute
+  PreviewFinalDropRoute: typeof PreviewFinalDropRoute
   PreviewGameplayRoute: typeof PreviewGameplayRoute
   PreviewIntroRoute: typeof PreviewIntroRoute
   PreviewQuestionRoute: typeof PreviewQuestionRoute
@@ -433,6 +446,13 @@ declare module '@tanstack/react-router' {
       path: '/play'
       fullPath: '/play'
       preLoaderRoute: typeof PlayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/preview-final-drop': {
+      id: '/preview-final-drop'
+      path: '/preview-final-drop'
+      fullPath: '/preview-final-drop'
+      preLoaderRoute: typeof PreviewFinalDropRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/preview-gameplay': {
@@ -590,6 +610,7 @@ const rootRouteChildren: RootRouteChildren = {
   JoinRoute: JoinRoute,
   LoginRoute: LoginRoute,
   PlayRoute: PlayRoute,
+  PreviewFinalDropRoute: PreviewFinalDropRoute,
   PreviewGameplayRoute: PreviewGameplayRoute,
   PreviewIntroRoute: PreviewIntroRoute,
   PreviewQuestionRoute: PreviewQuestionRoute,
