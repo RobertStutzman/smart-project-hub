@@ -892,6 +892,23 @@ export function playEvent(event: GameEvent) {
   }
 }
 
+export async function decodeAudioClip(url: string): Promise<AudioBuffer> {
+  const context = ac();
+  if (!context) throw new Error("Audio is unavailable");
+  const response = await fetch(url, { signal: AbortSignal.timeout(6000) });
+  if (!response.ok) throw new Error("Could not load audio clip");
+  return context.decodeAudioData(await response.arrayBuffer());
+}
+
+export function playDecodedClip(buffer: AudioBuffer, offset: number, maxDuration: number) {
+  if (muted || ctx?.state !== "running") return;
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.connect(ctx.destination);
+  source.start(0, offset, Math.min(buffer.duration - offset, maxDuration));
+  return () => source.stop();
+}
+
 /** Play an arbitrary uploaded clip by URL (used by audience soundboard). */
 export function playClipUrl(url: string, volume = 1, cacheKey?: string) {
   if (muted || typeof window === "undefined") return;

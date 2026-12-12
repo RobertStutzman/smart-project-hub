@@ -15,6 +15,7 @@ export type DebugEvent =
     }
   | { type: "timer.start"; scope: "question" | "final"; durationS: number }
   | { type: "countdown.show"; kind: "intro-321" | "big-321" | "final" }
+  | { type: "countdown.beat"; digit: 3 | 2 | 1; voiced: boolean }
   | { type: "ambience.start"; layer: "chatter" | "crowd" | "drumroll" }
   | { type: "ambience.stop"; layer: "chatter" | "crowd" | "drumroll" | "all" }
   | { type: "ambience.blocked"; layer: "chatter" | "crowd" | "drumroll" }

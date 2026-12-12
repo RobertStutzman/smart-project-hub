@@ -30,6 +30,7 @@ import { Leaderboard } from "./Leaderboard";
 import { TwitchPanel } from "./TwitchPanel";
 import { AIRoast } from "./AIRoast";
 import { IntroStage } from "./IntroStage";
+import { prepareCountdownVoice } from "@/lib/countdown-voice";
 import { CreditsStage } from "./CreditsStage";
 import { pickLine, pickPersonaLine, speakPersona } from "@/lib/host-persona";
 import { playVoiceUrl, speakAsElf } from "@/lib/elf-voice";
@@ -1952,13 +1953,17 @@ export function HostGameStage({ room }: Props) {
           <button
             data-host-primary="true"
             onClick={() => {
-              setPhaseFn({
-                data: {
-                  roomCode: room.roomCode,
-                  hostSessionId: room.hostSessionId,
-                  phase: "intro",
-                },
-              }).catch(() => {});
+              void prepareCountdownVoice({ roomId: room.id, hostSessionId: room.hostSessionId })
+                .then(() =>
+                  setPhaseFn({
+                    data: {
+                      roomCode: room.roomCode,
+                      hostSessionId: room.hostSessionId,
+                      phase: "intro",
+                    },
+                  }),
+                )
+                .catch(() => {});
             }}
             className="rounded-full bg-gradient-to-b from-amber-300 to-amber-500 px-10 py-5 font-display text-xl font-black uppercase tracking-wider text-amber-950 shadow-[0_0_50px_oklch(0.85_0.18_85/0.55)] transition hover:scale-[1.03]"
           >

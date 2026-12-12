@@ -19,12 +19,8 @@ import {
 import { restartGame, setPhase } from "@/lib/game.functions";
 import { loadHostSession, saveHostSession, newId } from "@/lib/player-session";
 import { supabase } from "@/integrations/supabase/client";
-import {
-  CATEGORIES,
-  MIX_CATEGORY,
-  emojiForCategory,
-  DEFAULT_OFF_CATEGORIES,
-} from "@/lib/categories";
+import { DEFAULT_OFF_CATEGORIES, emojiForCategory } from "@/lib/categories";
+import { preloadCountdownVoice, prepareCountdownVoice } from "@/lib/countdown-voice";
 import { useTheme } from "@/components/ThemeProvider";
 import {
   play,
@@ -113,7 +109,6 @@ function HostPage() {
   const [error, setError] = useState<string | null>(null);
   const [allCategories, setAllCategories] = useState<{ name: string; count: number }[]>([]);
   const [enabledCats, setEnabledCats] = useState<Set<string>>(new Set());
-  const [activeCategory, setActiveCategory] = useState<string | null>(null);
   type DifficultyMode = "easy" | "medium" | "hard" | "impossible" | null;
   const [difficultyMode, setDifficultyModeState] = useState<DifficultyMode>(null);
 
@@ -201,7 +196,6 @@ function HostPage() {
                 phase?: string;
                 round_number?: number;
                 team_mode?: boolean;
-                current_category?: string | null;
                 current_question_id?: string | null;
                 current_explanation_tts_url?: string | null;
                 difficulty_mode?: string | null;
@@ -219,7 +213,6 @@ function HostPage() {
           }
           if (typeof next?.round_number === "number") setRoundNumber(next.round_number);
           if (typeof next?.team_mode === "boolean") setTeamMode(next.team_mode);
-          if (next && "current_category" in next) setActiveCategory(next.current_category ?? null);
           if (next && "current_question_id" in next)
             setCurrentQuestionId(next.current_question_id ?? null);
           if (next && "current_explanation_tts_url" in next) {
@@ -311,18 +304,11 @@ function HostPage() {
       try {
         const res = await listCategoriesFn();
         if (cancelled) return;
-        // Merge DB categories with hardcoded ones so placeholders (count=0) show.
-        const dbMap = new Map(res.categories.map((c) => [c.name, c.count]));
-        for (const c of CATEGORIES) {
-          if (c.name === MIX_CATEGORY) continue;
-          if (!dbMap.has(c.name)) dbMap.set(c.name, 0);
-        }
-        const merged = Array.from(dbMap.entries())
-          .filter(([name]) => name !== "Adults Only")
-          .map(([name, count]) => ({ name, count }))
-          .sort((a, b) => a.name.localeCompare(b.name));
-        const names = merged.filter((c) => c.count > 0).map((c) => c.name);
-        setAllCategories(merged);
+        const available = res.categories.filter(
+          ({ name, count }) => count > 0 && name !== "Adults Only" && !name.startsWith("__custom__"),
+        );
+        const names = available.map((category) => category.name);
+        setAllCategories(available);
         let initial: Set<string>;
         const offSet = new Set(DEFAULT_OFF_CATEGORIES);
         try {
@@ -483,6 +469,10 @@ function HostPage() {
       }
     };
   }, [room?.id, roomPhase]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (room) void preloadCountdownVoice({ roomId: room.id, hostSessionId: room.hostSessionId });
+  }, [room]);
 
   // Initialize the Elf voice for the QR-code lobby. HostGameStage does this
   // once the game starts, but lobby quips fire before that component mounts —
@@ -794,7 +784,6 @@ function HostPage() {
     setRoomPhase("lobby");
     setPlayers([]);
     setRoundNumber(0);
-    setActiveCategory(null);
 
     // 2. Hard-kill all audio and arm a silence window so any callouts
     //    fired during the server round-trip are no-ops.
@@ -831,7 +820,7 @@ function HostPage() {
   const livePlayers = players.filter((p) => !p.is_audience);
   const audienceMembers = players.filter((p) => p.is_audience);
   const canStart = !!room && livePlayers.length > 0;
-  const availableCategories = allCategories.filter((c) => c.count > 0);
+  const availableCategories = allCategories;
   const mixLabel =
     enabledCats.size === 0 || enabledCats.size === availableCategories.length
       ? `🎲 Surprise Mix · all ${availableCategories.length || ""} categories`.trim()
@@ -896,9 +885,12 @@ function HostPage() {
         /* The optional host action should not interrupt the game. */
       }
       step("restartGame");
-      await restartGameFn({
-        data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId },
-      });
+      await Promise.all([
+        restartGameFn({
+          data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId },
+        }),
+        prepareCountdownVoice({ roomId: room.id, hostSessionId: room.hostSessionId }),
+      ]);
       step("setPhase:intro");
       await setPhaseFn({
         data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId, phase: "intro" },
@@ -1063,19 +1055,13 @@ function HostPage() {
             </div>
           )}
 
-          {customPackTitle ? (
+          {customPackTitle && (
             <div className="text-[clamp(0.7rem,1.4vh,0.95rem)] text-white/80">
               <span className="rounded-full bg-amber-400/20 px-3 py-1 font-bold uppercase tracking-widest text-amber-200">
                 Custom Pack
               </span>
               <span className="ml-2 font-semibold text-amber-100">{customPackTitle}</span>
             </div>
-          ) : (
-            activeCategory && (
-              <div className="text-[clamp(0.7rem,1.4vh,0.95rem)] text-white/60">
-                Category: <span className="font-semibold text-amber-200">{activeCategory}</span>
-              </div>
-            )
           )}
         </section>
 
@@ -1344,34 +1330,21 @@ function HostPage() {
                   ) : (
                     allCategories.map((c) => {
                       const checked = enabledCats.has(c.name);
-                      const empty = c.count === 0;
-                      const disabled = empty;
-                      const title = empty
-                        ? "No questions in this category yet. Add some on /admin."
-                        : undefined;
                       return (
                         <button
                           key={c.name}
-                          onClick={() => {
-                            if (!disabled) toggleCategory(c.name);
-                          }}
-                          disabled={disabled}
-                          title={title}
+                          onClick={() => toggleCategory(c.name)}
                           className={`relative flex items-center gap-2 rounded-lg border p-2 text-left transition ${
-                            empty
-                              ? "cursor-not-allowed border-white/5 bg-white/[0.02] text-white/30"
-                              : checked
-                                ? "border-amber-300/60 bg-amber-300/15 text-amber-100"
-                                : "border-white/10 bg-white/[0.04] text-white/70 hover:bg-white/10"
+                            checked
+                              ? "border-amber-300/60 bg-amber-300/15 text-amber-100"
+                              : "border-white/10 bg-white/[0.04] text-white/70 hover:bg-white/10"
                           }`}
                         >
                           <span className="text-lg leading-none">{emojiForCategory(c.name)}</span>
                           <span className="flex-1 text-xs font-semibold leading-tight">
                             {c.name}
                           </span>
-                          <span className="text-[10px] text-white/40">
-                            {empty ? "empty" : c.count}
-                          </span>
+                          <span className="text-[10px] text-white/40">{c.count}</span>
                         </button>
                       );
                     })

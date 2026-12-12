@@ -138,6 +138,10 @@ async function fetchAudio(
   text: string,
   preset: Preset,
   voice: Voice = "standard",
+  room: { roomId?: string; hostSessionId?: string } = {
+    roomId: activeRoomId ?? undefined,
+    hostSessionId: activeHostSessionId,
+  },
 ): Promise<FetchResult> {
   const key =
     voice === "adult_female"
@@ -157,8 +161,7 @@ async function fetchAudio(
         text,
         preset,
         voice,
-        roomId: activeRoomId ?? undefined,
-        hostSessionId: activeHostSessionId,
+        ...room,
       },
     });
     if (res && "skipped" in res && res.skipped) return { kind: "skipped" };
@@ -174,6 +177,16 @@ async function fetchAudio(
     /* silent fail — never crash the game */
   }
   return null;
+}
+
+export async function getCountdownVoiceUrl(
+  text: "Three!" | "Two!" | "One!",
+  room: { roomId?: string; hostSessionId?: string },
+) {
+  const res = await fetchAudio(text, "hype", "standard", room);
+  if (res?.kind === "url") return res.url;
+  if (res?.kind === "base64") return `data:audio/mpeg;base64,${res.b64}`;
+  return undefined;
 }
 
 // ---------------------------------------------------------------------------

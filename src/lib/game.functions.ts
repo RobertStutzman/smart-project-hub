@@ -245,47 +245,48 @@ export const nextQuestion = createServerFn({ method: "POST" })
       .from("room_questions")
       .select("question_id")
       .eq("room_id", room.id)
-      .order("asked_at", { ascending: true });
-    // Cap the NOT IN list — an unbounded exclusion eventually blows the
-    // query-string length limit. Recent repeats are what players notice.
-    const RECENT_USED_CAP = 60;
-    const usedIds = (used ?? []).map((r) => r.question_id).slice(-RECENT_USED_CAP);
+      .order("asked_at", { ascending: false })
+      .limit(60);
+    const usedIds = (used ?? []).map((r) => r.question_id);
+    const { data: usedQuestions } = usedIds.length
+      ? await supabaseAdmin.from("questions").select("id,category,difficulty").in("id", usedIds)
+      : { data: [] };
+    const historyById = new Map(usedQuestions?.map((q) => [q.id, q]));
+    const history = usedIds.flatMap((id) => historyById.get(id) ?? []);
+    const recentCategories = [...new Set(history.slice(0, 3).map((q) => q.category))];
+    const lastCategory = recentCategories.slice(0, 1);
 
-    // Pick difficulty to keep an even spread across the game without a predictable order.
-    // Strategy: count how many of each difficulty we've already asked this room, then
-    // pick randomly among the difficulties that are tied for least-used so far.
-    // If the host locked a single-difficulty Mode, skip the spread and use that.
-    const DIFFICULTIES = ["easy", "medium", "hard", "impossible"] as const;
-    const lockedMode = (room as { difficulty_mode?: string | null }).difficulty_mode ?? null;
-    let targetDifficulty: string;
-    if (lockedMode && (DIFFICULTIES as readonly string[]).includes(lockedMode)) {
-      targetDifficulty = lockedMode;
-    } else {
-      const { data: askedRows } = await supabaseAdmin
-        .from("room_questions")
-        .select("question_id, questions:question_id(difficulty)")
-        .eq("room_id", room.id);
-      const counts: Record<string, number> = { easy: 0, medium: 0, hard: 0, impossible: 0 };
-      for (const r of askedRows ?? []) {
-        const d = (r as { questions?: { difficulty?: string } | null }).questions?.difficulty;
-        if (d && d in counts) counts[d] += 1;
-      }
-      const minCount = Math.min(...DIFFICULTIES.map((d) => counts[d]));
-      const leastUsed = DIFFICULTIES.filter((d) => counts[d] === minCount);
-      targetDifficulty = leastUsed[Math.floor(Math.random() * leastUsed.length)];
+    const difficulties = ["easy", "medium", "hard", "impossible"];
+    const lockedMode = room.difficulty_mode;
+    const counts = new Map(difficulties.map((difficulty) => [difficulty, 0]));
+    for (const { difficulty } of history.slice(0, room.round_number ?? 0)) {
+      counts.set(difficulty, (counts.get(difficulty) ?? 0) + 1);
     }
+    const fewest = Math.min(...difficulties.map((difficulty) => counts.get(difficulty)!));
+    const leastUsed = difficulties.filter((difficulty) => counts.get(difficulty) === fewest);
+    const targetDifficulty =
+      lockedMode && difficulties.includes(lockedMode)
+        ? lockedMode
+        : leastUsed[Math.floor(Math.random() * leastUsed.length)];
 
-    async function fetchPool(difficulty: string | null, useEnabledCategories: boolean) {
+    const enabled = room.enabled_categories ?? [];
+    const fresh = enabled.filter((category) => !recentCategories.includes(category));
+    const preferred = fresh[Math.floor(Math.random() * fresh.length)];
+
+    async function fetchPool(
+      difficulty: string | null,
+      categories: string[],
+      excluding: string[] = [],
+    ) {
       let qQuery = supabaseAdmin.from("questions").select("*");
-      const enabled = (room as { enabled_categories?: string[] | null }).enabled_categories;
-      if (useEnabledCategories && enabled && enabled.length > 0)
-        qQuery = qQuery.in("category", enabled);
+      if (categories.length > 0) qQuery = qQuery.in("category", categories);
+      if (!room.custom_pack_id) qQuery = qQuery.not("category", "like", "\\_\\_custom\\_\\_%");
       qQuery = qQuery.neq("category", "Adults Only");
-      if (!room.enabled_categories?.includes("Kids")) qQuery = qQuery.neq("category", "Kids");
+      if (!enabled.includes("Kids")) qQuery = qQuery.neq("category", "Kids");
       qQuery = qQuery.in("content_rating", ["pg", "pg13"]);
+      for (const category of excluding) qQuery = qQuery.neq("category", category);
       if (difficulty) qQuery = qQuery.eq("difficulty", difficulty);
       if (usedIds.length > 0) qQuery = qQuery.not("id", "in", `(${usedIds.join(",")})`);
-      // Global rotation: least-used first, then oldest-used (nulls = never used → top).
       const { data } = await qQuery
         .order("times_used", { ascending: true })
         .order("last_used_at", { ascending: true, nullsFirst: true })
@@ -293,18 +294,25 @@ export const nextQuestion = createServerFn({ method: "POST" })
       return data ?? [];
     }
 
-    // Prefer staying inside the host's enabled set; fall back to all categories
-    // if that pool runs dry so the game keeps moving. When a mode is locked we
-    // keep the difficulty constraint as long as possible before dropping it.
-    let candidates = await fetchPool(targetDifficulty, true);
-    if (candidates.length === 0) candidates = await fetchPool(targetDifficulty, false);
-    if (!lockedMode) {
-      if (candidates.length === 0) candidates = await fetchPool(null, true);
-      if (candidates.length === 0) candidates = await fetchPool(null, false);
-    } else {
-      // Last-resort safety net so a tiny pool never dead-ends the game.
-      if (candidates.length === 0) candidates = await fetchPool(null, true);
-      if (candidates.length === 0) candidates = await fetchPool(null, false);
+    // Rotate the category before sorting by usage so one large category cannot
+    // fill the candidate pool. Relax the rotation as the enabled pool runs low.
+    let candidates = preferred ? await fetchPool(targetDifficulty, [preferred]) : [];
+    if (candidates.length === 0 && recentCategories.length > 1) {
+      candidates = await fetchPool(targetDifficulty, enabled, recentCategories);
+    }
+    if (candidates.length === 0) {
+      candidates = await fetchPool(targetDifficulty, enabled, lastCategory);
+    }
+    if (candidates.length === 0 && !lockedMode && lastCategory.length > 0) {
+      candidates = await fetchPool(null, enabled, lastCategory);
+    }
+    if (candidates.length === 0 && lastCategory.length > 0) {
+      candidates = await fetchPool(targetDifficulty, enabled);
+    }
+    if (candidates.length === 0) candidates = await fetchPool(null, enabled);
+    if (candidates.length === 0 && enabled.length > 0 && !room.custom_pack_id) {
+      candidates = await fetchPool(targetDifficulty, [], lastCategory);
+      if (candidates.length === 0) candidates = await fetchPool(null, []);
     }
 
     if (candidates.length === 0) {

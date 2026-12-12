@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { emitDebug } from "@/lib/debug-bus";
 import { play } from "@/lib/sound-engine";
+import { COUNTDOWN_DIGITS, playCountdownVoice } from "@/lib/countdown-voice";
+import { silenceFor } from "@/lib/elf-voice";
 
 const BEAT_MS = 1000;
-const COUNTDOWN_MS = 3 * BEAT_MS;
+const COUNTDOWN_MS = COUNTDOWN_DIGITS.length * BEAT_MS;
 
 export function IntroStage({ onDone }: { onDone: () => void }) {
-  const [count, setCount] = useState(3);
+  const [count, setCount] = useState<number>(3);
   const onDoneRef = useRef(onDone);
 
   useEffect(() => {
@@ -16,20 +18,16 @@ export function IntroStage({ onDone }: { onDone: () => void }) {
   useEffect(() => {
     const startedAt = performance.now();
     let timeout: number;
-    let cancelled = false;
     let previousCount = 0;
-
-    void import("@/lib/elf-voice").then(({ silenceFor }) => {
-      const remaining = COUNTDOWN_MS - (performance.now() - startedAt);
-      if (!cancelled && remaining > 0) silenceFor(remaining);
-    });
+    let stopVoice: (() => void) | undefined;
+    silenceFor(COUNTDOWN_MS);
 
     function advanceCountdown() {
       const elapsed = performance.now() - startedAt;
       const beat = Math.floor(elapsed / BEAT_MS);
-      const nextCount = Math.max(0, 3 - beat);
+      const nextCount = COUNTDOWN_DIGITS[beat];
 
-      if (nextCount === 0) {
+      if (!nextCount) {
         setCount(0);
         onDoneRef.current();
         return;
@@ -39,7 +37,11 @@ export function IntroStage({ onDone }: { onDone: () => void }) {
         if (previousCount === 0) emitDebug({ type: "countdown.show", kind: "intro-321" });
         previousCount = nextCount;
         setCount(nextCount);
-        play("tick");
+        stopVoice?.();
+        const remaining = (beat + 1) * BEAT_MS - elapsed;
+        stopVoice = playCountdownVoice(nextCount, remaining / 1000);
+        if (!stopVoice) play("tick");
+        emitDebug({ type: "countdown.beat", digit: nextCount, voiced: Boolean(stopVoice) });
       }
 
       timeout = window.setTimeout(
@@ -50,8 +52,8 @@ export function IntroStage({ onDone }: { onDone: () => void }) {
 
     timeout = window.setTimeout(advanceCountdown, 0);
     return () => {
-      cancelled = true;
       window.clearTimeout(timeout);
+      stopVoice?.();
     };
   }, []);
 
