@@ -1120,3 +1120,24 @@ html[data-tv-stage] .quiz>.grid>div>div[aria-hidden="false"]{justify-content:cen
 html[data-tv-stage] .quiz>.grid>div>div[aria-hidden="false"] .choice-label{display:none}
 html[data-tv-stage] .quiz>.grid>div>div[aria-hidden="false"] strong{font-size:26px;letter-spacing:0;color:#ffb6cc}
 html[data-tv-stage] .broadcast h1{overflow-wrap:anywhere}
+
+.solo-controls{position:fixed;inset:var(--controller-top,31vh) 0 0 var(--controller-left,0px);background:#060b20;color:white;display:flex;flex-direction:column;isolation:isolate;overflow:hidden}
+.solo-controls>nav{display:flex;align-items:center;justify-content:space-between;background:#111a37;border-top:2px solid #ffca66;padding:0 14px;font:bold 14px Arial;color:white}
+.solo-controls>nav b{letter-spacing:.18em;color:#ffca66}
+.solo-controls>nav :is(a,button){padding:14px 6px}
+.solo-controls main.console{flex:1;min-height:0;height:auto;overflow:auto;transform:translateZ(0)}
+.solo-controls .console-body{min-height:100%;padding-top:6px;gap:7px}
+.solo-controls .station details{display:none}
+.solo-controls .station{min-height:24px}
+.solo-controls .console button.touch-manipulation{min-height:48px;padding-block:8px}
+@media (orientation:portrait){
+ .home .deck{top:78%;gap:7px}
+ .home .deck>*{padding:12px;font-size:17px}
+ .home .deck>a:last-child{border-color:#ffca66;color:#ffca66}
+ .lobby .deck{top:79%;gap:5px}
+ .lobby .deck>button{padding:12px 7px;font-size:16px}
+ .lobby .rail button{font-size:13px;padding:10px 6px}
+ .lobby .rail .tv-fit{display:none}
+ .lobby .presenter.on-air{max-height:11dvh;overflow:hidden}
+ .lobby .presenter.on-air button{font-size:14px;position:static}
+}

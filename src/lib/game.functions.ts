@@ -169,6 +169,14 @@ export const nextQuestion = createServerFn({ method: "POST" })
         .eq("id", room.id);
     }
     const nextRound = (room.round_number ?? 0) + 1;
+    let wildcard = wildcardForRound(nextRound,room.id);
+    if ((asymFormat && nextRound===asymSlot) || wildcard==="roast" || wildcard==="saboteur" || wildcard==="heist"){
+      const {data:seats,error}=await supabaseAdmin.from("players").select("id").eq("room_id",room.id).eq("is_audience",false).limit(2)
+      if(!error&&seats?.length===1){
+        asymFormat=null
+        if(wildcard==="roast"||wildcard==="saboteur"||wildcard==="heist")wildcard=null
+      }
+    }
     if (asymFormat && asymSlot !== null && nextRound === asymSlot) {
       const { data: prompts } = await supabaseAdmin
         .from("asymmetry_prompts")
@@ -191,7 +199,7 @@ export const nextQuestion = createServerFn({ method: "POST" })
     }
     // ─────────────────────────────────────────────────────────────────────
 
-    const wildcard = wildcardForRound(nextRound, room.id);
+
 
     await supabaseAdmin
       .from("players")

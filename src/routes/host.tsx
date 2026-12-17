@@ -1,3 +1,7 @@
+import {LobbyDJ} from "@/components/show/LobbyDJ";
+import {PlayPage} from "./play";
+import {joinRoom} from "@/lib/rooms.functions";
+import {resumeAudioContext} from "@/lib/sound-engine";
 import {TvFit} from "@/components/show/TvFit";
 import { SoundCheck } from "@/components/show/SoundCheck";
 import { Library } from "@/components/show/Booth";
@@ -28,7 +32,7 @@ import { restartGame, setPhase } from "@/lib/game.functions";
 import { loadHostSession, saveHostSession, newId } from "@/lib/player-session";
 import { supabase } from "@/integrations/supabase/client";
 import { DEFAULT_OFF_CATEGORIES, emojiForCategory } from "@/lib/categories";
-import { Presenter, useRemote } from "@/components/show/Director";
+import { useRemote } from "@/components/show/Director";
 import { useTheme } from "@/components/ThemeProvider";
 import {
   play,
@@ -49,7 +53,8 @@ import { useHostHotkeys } from "@/hooks/useHostHotkeys";
 import { useWakeLock } from "@/hooks/use-wake-lock";
 
 export const Route = createFileRoute("/host")({
-  validateSearch: (s: Record<string, unknown>) => ({
+  validateSearch: (s: Record<string, unknown>):{code:string|undefined;solo?:boolean} => ({
+    solo:s.solo===true||s.solo==="true"?true:undefined,
     code: typeof s.code === "string" ? s.code.trim().toUpperCase().slice(0, 12) : undefined,
   }),
   head: () => ({
@@ -91,7 +96,13 @@ function getPlayerJoinOrigin() {
 
 function HostPage() {
   const navigate = useNavigate();
-  const { code: customPackCode } = Route.useSearch();
+  const { code: customPackCode,solo:requested } = Route.useSearch();
+  const [localPlayer,setLocal]=useState<{roomCode:string;nickname:string;sessionId:string}>()
+  const [busy,setBusy]=useState(false)
+  const [configured,ready]=useState("")
+  const launched=useRef(false)
+  const soloId=useRef("")
+  const join=useServerFn(joinRoom)
   const { theme } = useTheme();
   const { isFullscreen, toggleFullscreen } = useHostStageMode();
   useRemote();
@@ -135,8 +146,7 @@ function HostPage() {
     if (settingsOpen) document.querySelector<HTMLButtonElement>("[data-settings] button")?.focus();
   }, [settingsOpen]);
   const [customPackTitle, setCustomPackTitle] = useState<string | null>(null);
-  const [playedRoom,markPlayed]=useState<string|null>(null)
-  useEffect(()=>{if(room&&roomPhase!=="lobby")markPlayed(room.id)},[room,roomPhase])
+
   const initRef = useRef(false);
   const pausedRef = useRef(false);
   useEffect(() => {
@@ -163,11 +173,11 @@ function HostPage() {
         setCreating(true);
         // Custom pack code: always start a fresh host session so we don't
         // accidentally resume an unrelated lobby.
-        const hostSessionId = customPackCode ? newId() : (existing?.sessionId ?? newId());
+        const hostSessionId = requested || customPackCode ? newId() : (existing?.sessionId ?? newId());
         const res = await createRoomFn({
           data: customPackCode ? { hostSessionId, customPackCode } : { hostSessionId },
         });
-        saveHostSession({ sessionId: hostSessionId, roomCode: res.roomCode });
+        if(!requested) saveHostSession({ sessionId: hostSessionId, roomCode: res.roomCode });
         setRoom({ id: res.id, roomCode: res.roomCode, hostSessionId });
         if (res.customPack?.title) {
           setCustomPackTitle(res.customPack.title);
@@ -186,7 +196,14 @@ function HostPage() {
   // Realtime players + host heartbeat
   useEffect(() => {
     if (!room) return;
-    void loadPlayers(room.id).then(setPlayers);
+    let current=0
+    const refresh=()=>{
+      const token=++current
+      void loadPlayers(room.id).then(rows=>{if(token===current&&rows)setPlayers(rows)}).catch(()=>{})
+    }
+    refresh()
+    const poll=setInterval(()=>{if(!document.hidden&&document.querySelector("main.lobby"))refresh()},3000)
+    window.addEventListener("focus",refresh)
 
     const channel = supabase
       .channel(`room-${room.id}-players`)
@@ -194,7 +211,7 @@ function HostPage() {
         "postgres_changes",
         { event: "*", schema: "public", table: "players", filter: `room_id=eq.${room.id}` },
         () => {
-          void loadPlayers(room.id).then(setPlayers);
+          refresh();
         },
       )
       .on(
@@ -247,7 +264,7 @@ function HostPage() {
 
     return () => {
       void supabase.removeChannel(channel);
-      clearInterval(interval);
+      clearInterval(interval); current++; clearInterval(poll);window.removeEventListener("focus",refresh);
     };
   }, [room, heartbeatFn]);
 
@@ -334,7 +351,7 @@ function HostPage() {
           initial = new Set(names.filter((n) => !offSet.has(n)));
         }
         setEnabledCats(initial);
-        setEnabledCategoriesFn({
+        await setEnabledCategoriesFn({
           data: {
             roomCode: room.roomCode,
             hostSessionId: room.hostSessionId,
@@ -342,7 +359,8 @@ function HostPage() {
           },
         }).catch(() => {});
       } catch {
-        /* ignore — server fn will fall back to "all categories" */
+        /* server defaults */
+      } finally { if(!cancelled)ready(room.id)
       }
     })();
     return () => {
@@ -654,11 +672,25 @@ function HostPage() {
     };
   });
 
-  async function actuallyStart() {
+  useEffect(()=>{
+    if(requested&&room&&configured===room.id&&!launched.current){
+      launched.current=true
+      void actuallyStart(true)
+    }
+  },[room,configured,requested])
+  async function actuallyStart(alone=false) {
     if (!room || roomPhase !== "lobby" || startingRef.current) return;
     startingRef.current = true;
+    setBusy(true);setError(null)
     const step = (name: string) => console.info("[start]", name);
     try {
+      resumeAudioContext()
+      if(alone){
+        soloId.current ||= newId()
+        const seat={roomCode:room.roomCode,nickname:"Solo",sessionId:soloId.current}
+        await join({data:seat})
+        setLocal(seat)
+      }
       step("cancel-elf");
       try {
         const { cancelElfSpeech } = await import("@/lib/elf-voice");
@@ -674,14 +706,14 @@ function HostPage() {
       await setPhaseFn({
         data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId, phase: "intro" },
       });
-      step("done");
+      setRoomPhase("intro");step("done");
     } catch (e) {
       const msg = (e as Error)?.message || String(e);
       console.error("[start] failed", e);
       setError(msg);
       toast.error(`Couldn't start: ${msg}`, { duration: 8000 });
     } finally {
-      startingRef.current = false;
+      startingRef.current = false;setBusy(false);
     }
   }
 
@@ -698,7 +730,8 @@ function HostPage() {
   // flipped from lobby → intro and the two hooks between the old early
   // return and this point stopped being called.
   if (room && roomPhase !== "lobby") {
-    return (
+    const solo=localPlayer?.roomCode===room.roomCode
+    return (<> 
       <main className="transmission fixed inset-0 overflow-hidden" data-phase={roomPhase}>
         <Library.Provider value={library}>
           <HostGameStage room={room} />
@@ -708,8 +741,8 @@ function HostPage() {
         <Chyron />
         <AchievementToast />
         <InstantReplay />
-        <div className="tv-tools fixed right-4 top-4 z-50 flex gap-2"><TvFit/>
-          {!isFullscreen && (
+        <div className="tv-tools fixed right-4 top-4 z-50 flex gap-2"><TvFit solo={solo}/>
+          {!solo && !isFullscreen && (
             <button
               onClick={toggleFullscreen}
               className="rounded-full border border-white/20 bg-black/60 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-white shadow-lg backdrop-blur transition hover:bg-black/80"
@@ -718,14 +751,19 @@ function HostPage() {
               ⛶ Fullscreen
             </button>
           )}
-          <button
+          {!solo && <button
             onClick={endAndStartNewRoom}
             className="rounded-full border border-white/20 bg-black/60 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-white shadow-lg backdrop-blur transition hover:bg-black/80"
           >
             End · new room
-          </button>
+          </button>}
         </div>
       </main>
+      {solo&&<div className="solo-controls">
+        <nav><a href="/">‹ Home</a><b>SOLO</b>
+        {["credits","ended"].includes(roomPhase)?<button onClick={()=>document.querySelector<HTMLButtonElement>("main.transmission [data-host-primary=true]")?.click()}>{roomPhase==="credits"?"Rematch":"Continue"}</button>:<button onClick={toggleMute}>{muted?"Sound on":"Mute"}</button>}</nav>
+        <PlayPage localPlayer={localPlayer}/>
+      </div>}</>
     );
   }
 
@@ -755,7 +793,7 @@ function HostPage() {
           </strong>
           <div>
             {livePlayers.length === 0
-              ? "Waiting for players…"
+              ? "Scan to join · Start here with 1+ player"
               : livePlayers.slice(-10).map((p) => (
                   <b key={p.id} data-team={p.team}>
                     {p.nickname}
@@ -768,23 +806,20 @@ function HostPage() {
       {room && (
         <div hidden={settingsOpen}>
           <Library.Provider value={library}>
-            <Presenter
-              key={room.id + String(party) + String(library.length > 0)}
-              line="welcome" returning={room.id===playedRoom}
-              muted={muted || settingsOpen}
-            />
+            {!busy&&(!requested||!!localPlayer)&&<LobbyDJ key={room.id} room={room} count={livePlayers.length} muted={muted||settingsOpen} unmute={toggleMute}/>}
           </Library.Provider>
         </div>
       )}
       <nav className="deck">
+        {!canStart&&!requested&&<button disabled>Start show · Join first</button>}
         <button
           data-host-primary={canStart && !settingsOpen ? "true" : undefined}
-          disabled={!canStart}
-          onClick={handleStartClick}
+          disabled={!room||busy||(requested&&!launched.current&&!error)}
+          onClick={()=>canStart?handleStartClick():void actuallyStart(true)}
         >
-          {canStart ? "Start show" : "Waiting for players"}
+          {busy?"Starting…":canStart?"Start show · "+livePlayers.length+(livePlayers.length===1?" player":" players"):"Play solo on this device"}
         </button>
-        <button onClick={openSettings}>{customPackTitle || mixLabel}</button>
+        {canStart&&<button onClick={openSettings}>{customPackTitle || mixLabel}</button>}
       </nav>
       {error && (
         <div
@@ -1035,13 +1070,13 @@ function Toggle({
   );
 }
 
-async function loadPlayers(roomId: string): Promise<Player[]> {
-  const { data } = await supabase
+async function loadPlayers(roomId: string): Promise<Player[]|null> {
+  const { data,error } = await supabase
     .from("players")
     .select("id, nickname, score, avatar_url, team, is_audience")
     .eq("room_id", roomId)
     .order("created_at", { ascending: true });
-  return (data ?? []) as Player[];
+  return error?null:(data ?? []) as Player[];
 }
 
 function CustomCodeEntry({ onSubmit }: { onSubmit: (code: string) => void }) {

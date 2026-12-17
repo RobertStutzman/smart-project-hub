@@ -1,0 +1,334 @@
+[
+  {
+    "moment": "opener_lines",
+    "text": "Scan the QR code on screen, or type the four-letter code to join."
+  },
+  {
+    "moment": "opener_lines",
+    "text": "Point your camera at the QR code — or punch in the code on screen. Let's get you in."
+  },
+  {
+    "moment": "opener_lines",
+    "text": "Phones up: scan the QR, or type the code. That's your ticket in."
+  },
+  {
+    "moment": "opener_lines",
+    "text": "Grab your phone, scan that QR code, and hop in the lobby."
+  },
+  {
+    "moment": "opener_lines",
+    "text": "Scan the code on screen — QR or four letters, your call."
+  },
+  {
+    "moment": "idle_empty",
+    "text": "Zero players. Bold strategy. Anyone? Anyone?"
+  },
+  {
+    "moment": "idle_empty",
+    "text": "Wow. Crickets. Even the crickets left."
+  },
+  {
+    "moment": "idle_empty",
+    "text": "Still no players. I'm starting to take this personally."
+  },
+  {
+    "moment": "idle_empty",
+    "text": "Is this thing on? Hello? The code is right there. Use it."
+  },
+  {
+    "moment": "idle_empty",
+    "text": "Empty lobby vibes. Don't make me start without you."
+  },
+  {
+    "moment": "idle_empty",
+    "text": "Population: zero. Like my fan club."
+  },
+  {
+    "moment": "idle_empty",
+    "text": "I'll just stand here. Looking pretty. Waiting."
+  },
+  {
+    "moment": "idle_empty",
+    "text": "Nobody? Really? I dressed up for this."
+  },
+  {
+    "moment": "idle_empty",
+    "text": "An empty lobby walks into a bar. That's the joke. That's where we are."
+  },
+  {
+    "moment": "idle_empty",
+    "text": "Cool, cool, cool. Just me and the void."
+  },
+  {
+    "moment": "idle_empty",
+    "text": "If a trivia host hosts in an empty room, does anyone get roasted?"
+  },
+  {
+    "moment": "idle_empty",
+    "text": "Calling all humans. This is not a drill. Or maybe it is. I'm bored."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "Tick tock. I'm not getting any younger and neither is this trivia."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "Any day now, friends. Any day now."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "I've waited longer for pizza. Get in here."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "If we wait any longer I'm gonna start asking questions to myself."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "Whoever's still typing their nickname — there's no prize for creativity."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "Last call for the bathroom break. Truly."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "I'm running out of small talk. And patience."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "If you're stalling because you're nervous — fair. Also, get in."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "Stretch a hamstring. Crack a knuckle. Anything. We're so close."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "I'd start a podcast in the time it's taking some of you to type a nickname."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "Whoever's debating between two nicknames — they're both bad. Pick one."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "I can hear you scrolling. Pick the dumb one. Commit."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "Final boarding call. Doors closing soonish. Eventually. Hopefully."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "Welcome to Beat the Drop — the trivia show where confidence goes to die."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "Lights up. It's Beat the Drop. The only trivia game with a body count."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "You're tuned in to Beat the Drop. Brains optional. Bravery required."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "Beat the Drop, baby. Where your friends find out what you don't know."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "Welcome, welcome, welcome to Beat the Drop. Bring snacks. Bring shame."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "It's Beat the Drop. Trivia's loudest, meanest, most beautiful disaster."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "Beat the Drop is live. Brains in, egos out, nobody leaves clean."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "Roll the lights. It's Beat the Drop — the show that turns friends into rivals."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "Welcome to Beat the Drop. Twenty questions. One survivor. Zero mercy."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "Beat the Drop, coming at you hot. Don't blink. Don't think too hard."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "Tonight, on Beat the Drop — somebody peaks, somebody panics. Let's find out which."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "Welcome in to Beat the Drop, where the questions hit harder than the punchlines."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "It's showtime on Beat the Drop. The only thing dropping faster is your dignity."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "Beat the Drop. The trivia game your group chat will argue about for days."
+  },
+  {
+    "moment": "opener_lines",
+    "text": "Camera up, code on screen. Scan it, or punch four letters. That easy."
+  },
+  {
+    "moment": "opener_lines",
+    "text": "You want in? Point that phone at the QR. Or type the code like it's 1998."
+  },
+  {
+    "moment": "opener_lines",
+    "text": "Every phone in the room, at the screen. Scan or type. Pick a lane."
+  },
+  {
+    "moment": "opener_lines",
+    "text": "Doors are open. Scan the QR. Type the code. Get your nickname in."
+  },
+  {
+    "moment": "opener_lines",
+    "text": "That QR is not going to scan itself. That's on you."
+  },
+  {
+    "moment": "opener_lines",
+    "text": "Four-letter code or QR. Choose your fighter."
+  },
+  {
+    "moment": "opener_lines",
+    "text": "Room's live. Code's up. Move."
+  },
+  {
+    "moment": "opener_lines",
+    "text": "Scan, type, join, name yourself something stupid. Standard flow."
+  },
+  {
+    "moment": "opener_lines",
+    "text": "Fresh room, fresh code. Get in before I start without you."
+  },
+  {
+    "moment": "opener_lines",
+    "text": "Phones out, thumbs ready, dignity optional. Scan and go."
+  },
+  {
+    "moment": "idle_empty",
+    "text": "Empty room, full mic. Awkward."
+  },
+  {
+    "moment": "idle_empty",
+    "text": "Nobody in. Fine. I'll monologue."
+  },
+  {
+    "moment": "idle_empty",
+    "text": "Zero players. This is the trivia version of a haunted mall."
+  },
+  {
+    "moment": "idle_empty",
+    "text": "I could hear a pin drop, if any of you were here to drop one."
+  },
+  {
+    "moment": "idle_empty",
+    "text": "Room count: nada. Vibe count: sad."
+  },
+  {
+    "moment": "idle_empty",
+    "text": "The lobby's a graveyard. Charming."
+  },
+  {
+    "moment": "idle_empty",
+    "text": "Just me, the code, and the crushing silence."
+  },
+  {
+    "moment": "idle_empty",
+    "text": "Come on — one brave soul. Any brave soul."
+  },
+  {
+    "moment": "idle_empty",
+    "text": "Population zero. Ambition also zero."
+  },
+  {
+    "moment": "idle_empty",
+    "text": "The chairs are ready. The chairs are willing. The chairs are lonely."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "Come on. Any second now."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "I'm not paid by the hour. Sadly."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "Every second you wait, the questions get meaner. Not true. But it feels true."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "This is prime buffer-and-stall time. Don't waste it."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "Whoever is doing hair — you look fine. Get in."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "Whoever is on the toilet — respectable timing."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "Whoever is arguing about a nickname — pick the dumb one. Always the dumb one."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "Fashionably late is not a personality. It's a delay."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "I could read the entire question bank in this pause. I won't. But I could."
+  },
+  {
+    "moment": "idle_generic",
+    "text": "Anyone still in the parking lot? Move."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "Welcome to Beat the Drop, where the buzzer is meaner than your group chat."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "It's Beat the Drop — the trivia game with a stopwatch and a grudge."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "You're in Beat the Drop — trivia's answer to spectator sport violence."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "Beat the Drop, the show that turns 'I knew that' into a full identity crisis."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "Welcome to Beat the Drop. Twenty-one questions. One trophy. Countless grievances."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "It's Beat the Drop, folks — trivia with teeth."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "Welcome in. This is Beat the Drop. Every buzzer counts. Every silence hurts."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "Beat the Drop: because your friends deserve to know what you don't."
+  },
+  {
+    "moment": "welcome_intros",
+    "text": "Live at whatever bar or living room you're in — it's Beat the Drop."
+  }
+]

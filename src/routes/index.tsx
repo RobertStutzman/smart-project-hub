@@ -1,7 +1,8 @@
+import {primeMic} from "@/components/show/LobbyDJ";
 import {TvFit} from "@/components/show/TvFit";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useRemote } from "@/components/show/Director";
-import { resumeAudioContext } from "@/lib/sound-engine";
+
 import { LegalFooter } from "@/components/LegalFooter";
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -33,7 +34,7 @@ function LandingPage() {
           <br />
           <span>DROP</span>
         </h1>
-        <p>One TV. A phone for every player.</p>
+        <p>Play solo or join a TV game.</p>
       </div>
       <nav className="deck">
         <Link
@@ -41,11 +42,12 @@ function LandingPage() {
           autoFocus
           to="/host"
           search={{ code: undefined }}
-          onClick={() => resumeAudioContext()}
+          onClick={primeMic}
         >
           Host on TV
         </Link>
         <Link to="/join">Join on phone</Link>
+        <Link to="/host" search={{code:undefined,solo:true}} onClick={primeMic}>Play solo</Link>
       </nav>
       <LegalFooter />
     </main>

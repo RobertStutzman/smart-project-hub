@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { tvFrame } from "@/lib/tv-frame";
 const margins = [2, 5, 8, 0];
 const key = "drop:tv-margin-v1";
-export function TvFit() {
+export function TvFit({solo=false}:{solo?:boolean}={}) {
   const [margin, set] = useState(2);
   useEffect(() => {
     try {
@@ -17,11 +17,18 @@ export function TvFit() {
     function resize() {
       const width = view?.width || window.innerWidth,
         height = view?.height || window.innerHeight;
-      if (width <= height || width < 480) {
+      if (!solo && (width <= height || width < 480)) {
         root.removeAttribute("data-tv-stage");
         return;
       }
-      const { x, y, scale } = tvFrame(width, height, margin);
+      const vertical=width<=height
+      const stageW=solo&&!vertical?width*.55:width
+      const stageH=solo&&vertical?Math.min(width*9/16,height*.31):height
+      const { x, y, scale } = tvFrame(stageW, stageH, solo?0:margin);
+      if(solo){
+        root.style.setProperty("--controller-top",vertical?stageH+"px":"0px")
+        root.style.setProperty("--controller-left",vertical?"0px":stageW+"px")
+      }
       root.style.setProperty(
         "--tv-placement",
         "translate(" +
@@ -83,7 +90,8 @@ export function TvFit() {
       root.removeAttribute("data-tv-stage");
       root.style.removeProperty("--tv-placement");
     };
-  }, [margin]);
+  }, [margin,solo]);
+  if(solo)return null;
   return (
     <button
       type="button"

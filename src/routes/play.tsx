@@ -152,7 +152,7 @@ type LobbyPlayer = {
 const ROOM_STATE_COLUMNS =
   "id, status, phase, current_category, current_question_text, current_answers, current_correct_index, current_explanation, question_started_at, question_duration_ms, dropped_indexes, is_paused, host_last_seen_at, wildcard, glitch_active_until, round_number, sudden_death_session_ids, asym_format, asym_prompt, asym_source_session_id, asym_submissions, asym_votes, asym_phase_ends_at";
 
-function PlayPage() {
+export function PlayPage({localPlayer}:{localPlayer?:NonNullable<ReturnType<typeof loadPlayerSession>>}={}) {
   const navigate = useNavigate();
   const heartbeatFn = useServerFn(heartbeatPlayer);
   const setAudienceFn = useServerFn(setAudienceMode);
@@ -190,13 +190,13 @@ function PlayPage() {
   const wrongPicksQuestionRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const s = loadPlayerSession();
+    const s = localPlayer ?? loadPlayerSession();
     if (!s) {
       navigate({ to: "/join" });
       return;
     }
     setSession(s);
-  }, [navigate]);
+  }, [navigate,localPlayer]);
 
   useEffect(() => {
     if (!session) return;
@@ -1117,6 +1117,7 @@ function PlayPage() {
               </div>
             ) : (
               <LobbyWaitingCard
+                waiting={room.phase==="lobby"&&!localPlayer}
                 nickname={me?.nickname ?? ""}
                 avatarUrl={me?.avatar_url ?? null}
                 playerCount={allPlayers.length}
@@ -1217,6 +1218,7 @@ function PlayerPointsTicker({
 }
 
 function LobbyWaitingCard({
+  waiting,
   nickname,
   avatarUrl,
   playerCount,
@@ -1224,6 +1226,7 @@ function LobbyWaitingCard({
   nickname: string;
   avatarUrl: string | null;
   playerCount: number;
+  waiting:boolean;
 }) {
   return (
     <section className="greenroom">
@@ -1240,9 +1243,9 @@ function LobbyWaitingCard({
         {playerCount} {playerCount === 1 ? "player" : "players"} in the room
       </p>
       <div>
-        Watch the TV for the first question.
+        {waiting?<>On the screen with the QR code, press <b>Start show</b>.</>:"Get ready for the next question."}
         <br />
-        Tap your answer here.
+        {waiting?"Then answer here. One player is enough.":"Answer here when the choices light up."}
       </div>
     </section>
   );
