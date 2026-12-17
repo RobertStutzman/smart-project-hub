@@ -125,7 +125,7 @@ function fitLines() {
     node.style.fontSize = low + "px";
   }
   document
-    .querySelectorAll<HTMLElement>(".quiz > div > h2")
+    .querySelectorAll<HTMLElement>(".quiz > div:not(.category-cut) > h2")
     .forEach((n) => fit(n, 154));
   document
     .querySelectorAll<HTMLElement>(".quiz .choice .choice-label")

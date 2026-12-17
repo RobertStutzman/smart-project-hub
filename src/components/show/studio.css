@@ -1115,7 +1115,7 @@ html[data-tv-stage] .quiz :is(video,img:not(.object-cover)){max-height:153px}
 html[data-tv-stage] .quiz .answer-cut{overflow:hidden}
 html[data-tv-stage] .quiz .answer-cut img{max-height:190px}
 html[data-tv-stage] .quiz .answer-cut>div:first-child>div:nth-child(2){font-size:clamp(26px,3.4rem,58px);overflow-wrap:anywhere}
-html[data-tv-stage] .quiz>div:has(>h2){flex-shrink:0;max-width:1260px}
+html[data-tv-stage] .quiz>div:not(.category-cut):has(>h2){flex-shrink:0;max-width:1260px}
 html[data-tv-stage] .quiz>.grid>div>div[aria-hidden="false"]{justify-content:center;align-items:center;gap:10px;overflow:hidden}
 html[data-tv-stage] .quiz>.grid>div>div[aria-hidden="false"] .choice-label{display:none}
 html[data-tv-stage] .quiz>.grid>div>div[aria-hidden="false"] strong{font-size:26px;letter-spacing:0;color:#ffb6cc}
