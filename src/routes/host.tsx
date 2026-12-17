@@ -1,3 +1,4 @@
+import {TvFit} from "@/components/show/TvFit";
 import { SoundCheck } from "@/components/show/SoundCheck";
 import { Library } from "@/components/show/Booth";
 import { loadBooth } from "@/lib/show.functions";
@@ -707,7 +708,7 @@ function HostPage() {
         <Chyron />
         <AchievementToast />
         <InstantReplay />
-        <div className="tv-tools fixed right-4 top-4 z-50 flex gap-2">
+        <div className="tv-tools fixed right-4 top-4 z-50 flex gap-2"><TvFit/>
           {!isFullscreen && (
             <button
               onClick={toggleFullscreen}
@@ -735,7 +736,7 @@ function HostPage() {
         <ShowMark />
         <div>
           {!isFullscreen && <button onClick={toggleFullscreen}>Fullscreen</button>}
-          <button onClick={openSettings}>Settings</button>
+          <TvFit/><button onClick={openSettings}>Settings</button>
         </div>
       </nav>
       <div className="wall">

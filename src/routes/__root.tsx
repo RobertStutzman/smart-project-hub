@@ -207,7 +207,7 @@ function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="en" data-theme="fellowship">
       <head>
-        <script src="/private-config.js" />
+
         <HeadContent />
         <script dangerouslySetInnerHTML={{ __html: legacyBrowserScript }} />
       </head>

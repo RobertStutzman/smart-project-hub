@@ -1,3 +1,4 @@
+import {TvFit} from "@/components/show/TvFit";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useRemote } from "@/components/show/Director";
 import { resumeAudioContext } from "@/lib/sound-engine";
@@ -24,7 +25,7 @@ export const Route = createFileRoute("/")({
 function LandingPage() {
   useRemote();
   return (
-    <main className="studio home">
+    <main className="studio home"><TvFit/>
       <div className="wall">
         <strong>Music trivia &nbsp; / &nbsp; After hours</strong>
         <h1>

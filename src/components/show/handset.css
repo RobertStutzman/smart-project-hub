@@ -31,7 +31,7 @@ main.buzzer {
   max-width: 480px;
   margin: auto;
   position: relative;
-  min-height: 100dvh;
+  min-height: calc(100 * var(--stage-h, 1dvh));
   padding-bottom: max(18px, env(safe-area-inset-bottom));
 }
 .entry-inner {
@@ -45,7 +45,7 @@ main.buzzer {
   background: linear-gradient(transparent 73%, #060b20 99%), var(--set);
 }
 .marquee .show-mark {
-  font-size: min(10vw, 48px);
+  font-size: min(calc(10 * var(--stage-w, 1vw)), 48px);
   margin-bottom: 10%;
   flex-direction: column;
   gap: 0.16em;
@@ -105,7 +105,7 @@ main.buzzer {
 .admission h1,
 .greenroom h2,
 .stake h2 {
-  font-size: clamp(30px, 9vw, 44px);
+  font-size: clamp(30px, calc(9 * var(--stage-w, 1vw)), 44px);
   line-height: 1.1;
   font-weight: 950;
   letter-spacing: -0.045em;
@@ -162,7 +162,7 @@ main.buzzer {
   color: white;
 }
 .console {
-  height: 100dvh;
+  height: calc(100 * var(--stage-h, 1dvh));
   overflow: auto;
 }
 .console-body {
@@ -171,7 +171,7 @@ main.buzzer {
   flex-direction: column;
   gap: clamp(7px, 1.4svh, 14px);
   padding-inline: 4%;
-  padding-inline: min(4vw, 20px);
+  padding-inline: min(calc(4 * var(--stage-w, 1vw)), 20px);
   padding-top: env(safe-area-inset-top);
 }
 .console-body:before {
@@ -396,7 +396,7 @@ main.buzzer {
 }
 .prompt,
 .prompt > div.text-base {
-  font-size: clamp(19px, 5.9vw, 28px);
+  font-size: clamp(19px, calc(5.9 * var(--stage-w, 1vw)), 28px);
   font-weight: 800;
   letter-spacing: -0.024em;
   line-height: 1.21;
@@ -438,7 +438,7 @@ main.buzzer {
   font: bold 17px Arial;
 }
 .console button.touch-manipulation > span:nth-child(2) {
-  font-size: clamp(16px, 4.65vw, 21px);
+  font-size: clamp(16px, calc(4.65 * var(--stage-w, 1vw)), 21px);
 }
 .console button.touch-manipulation:is([aria-pressed="true"], [data-result="correct"]) {
   background: linear-gradient(106deg, #0b554f, #0a273d);
@@ -473,7 +473,7 @@ main.buzzer {
 .stake h2 {
   font-style: italic;
   text-transform: uppercase;
-  font-size: min(9vw, 44px);
+  font-size: min(calc(9 * var(--stage-w, 1vw)), 44px);
 }
 .stake [aria-label="Wager time remaining"] {
   border-radius: 50%;
@@ -490,7 +490,7 @@ main.buzzer {
   padding: 1.2svh 0;
 }
 .bet-total span {
-  font: bold clamp(32px, 10vw, 50px) Arial;
+  font: bold clamp(32px, calc(10 * var(--stage-w, 1vw)), 50px) Arial;
   letter-spacing: -0.04em;
   color: white;
 }
@@ -508,7 +508,7 @@ main.buzzer {
   text-align: center;
 }
 .stake .text-xl.tabular-nums {
-  font-size: clamp(21px, 6.7vw, 32px);
+  font-size: clamp(21px, calc(6.7 * var(--stage-w, 1vw)), 32px);
   line-height: 1.45;
 }
 @media (max-height: 710px) {
@@ -549,7 +549,7 @@ main.buzzer {
   }
 }
 .rail .show-mark {
-  font-size: clamp(16px, 2vw, 32px);
+  font-size: clamp(16px, calc(2 * var(--stage-w, 1vw)), 32px);
 }
 .admission-page footer a,
 .admission-page footer button {
@@ -566,7 +566,7 @@ main.buzzer {
   background: none;
   color: #97ffe9;
   font-size: 20px;
-  padding-block: 3vh;
+  padding-block: calc(3 * var(--stage-h, 1vh));
 }
 .stake [role="status"] svg {
   width: 80px;
@@ -619,7 +619,7 @@ body[data-a11y-font="dyslexic"] .station {
 }
 /* Keep ticket colors in sRGB for the canvas exporter. */
 .score-ticket {
-  width: min(340px, 90vw);
+  width: min(340px, calc(90 * var(--stage-w, 1vw)));
   border-radius: 12px;
   background: linear-gradient(120deg, #243b74, #0c1539 56%, #221d50);
   color: #fff;
@@ -689,7 +689,7 @@ body[data-a11y-font="dyslexic"] .station {
   letter-spacing: 0;
 }
 .side-panel h2 {
-  font: 800 clamp(19px, 5.6vw, 28px)/1.14 Arial;
+  font: 800 clamp(19px, calc(5.6 * var(--stage-w, 1vw)), 28px)/1.14 Arial;
   letter-spacing: -0.035em;
 }
 .side-panel em,
@@ -820,7 +820,7 @@ body[data-a11y-font="dyslexic"] .station {
   margin: 0;
 }
 .receipt strong {
-  font: 900 11vw/1 Arial;
+  font: 900 calc(11 * var(--stage-w, 1vw))/1 Arial;
   letter-spacing: -0.06em;
   text-transform: uppercase;
 }
@@ -837,54 +837,54 @@ body[data-a11y-font="dyslexic"] .station {
 .studio.broadcast {
   align-items: center;
   text-align: center;
-  padding: 10vh 7vw 14vh;
-  gap: 3vh;
+  padding: calc(10 * var(--stage-h, 1vh)) calc(7 * var(--stage-w, 1vw)) calc(14 * var(--stage-h, 1vh));
+  gap: calc(3 * var(--stage-h, 1vh));
   background: linear-gradient(#060922bb, #060a23f5 42% 68%, #060922bd), var(--set), #090f29;
 }
 .broadcast header {
   position: absolute;
-  inset: 5vh 6vw auto;
-  font-size: 2vh;
+  inset: calc(5 * var(--stage-h, 1vh)) calc(6 * var(--stage-w, 1vw)) auto;
+  font-size: calc(2 * var(--stage-h, 1vh));
 }
 .broadcast header b {
-  font-size: 3vh;
+  font-size: calc(3 * var(--stage-h, 1vh));
 }
 .broadcast small {
-  font-size: 2.2vh;
+  font-size: calc(2.2 * var(--stage-h, 1vh));
 }
 .broadcast h1,
 .broadcast h2,
 .broadcast strong {
-  font: 900 6vh/1.06 Arial;
+  font: 900 calc(6 * var(--stage-h, 1vh))/1.06 Arial;
   letter-spacing: -0.045em;
   text-wrap: balance;
 }
 .broadcast h1 {
-  max-width: 82vw;
-  font-size: 6.4vh;
+  max-width: calc(82 * var(--stage-w, 1vw));
+  font-size: calc(6.4 * var(--stage-h, 1vh));
 }
 .broadcast h2 {
-  font-size: 4.8vh;
+  font-size: calc(4.8 * var(--stage-h, 1vh));
 }
 .broadcast footer {
   position: absolute;
-  bottom: 2vh;
+  bottom: calc(2 * var(--stage-h, 1vh));
   display: flex;
   align-items: center;
   text-align: left;
-  gap: 1vw;
-  font-size: 2.5vh;
+  gap: calc(1 * var(--stage-w, 1vw));
+  font-size: calc(2.5 * var(--stage-h, 1vh));
   font-weight: 700;
 }
 .broadcast footer small {
-  font-size: 1.6vh;
+  font-size: calc(1.6 * var(--stage-h, 1vh));
 }
 .levels,
 .meter {
   display: flex;
   gap: 6px;
-  width: 60vw;
-  height: 2vh;
+  width: calc(60 * var(--stage-w, 1vw));
+  height: calc(2 * var(--stage-h, 1vh));
 }
 .levels i {
   flex: 1;
@@ -900,12 +900,12 @@ body[data-a11y-font="dyslexic"] .station {
 .payout,
 .vote-bars {
   display: flex;
-  gap: 1vw;
+  gap: calc(1 * var(--stage-w, 1vw));
   justify-content: center;
-  max-width: 94vw;
+  max-width: calc(94 * var(--stage-w, 1vw));
 }
 .split {
-  width: 76vw;
+  width: calc(76 * var(--stage-w, 1vw));
   justify-content: space-between;
   color: var(--ice);
   text-transform: uppercase;
@@ -915,8 +915,8 @@ body[data-a11y-font="dyslexic"] .station {
   color: var(--rose);
 }
 .meter {
-  width: 76vw;
-  height: 7vh;
+  width: calc(76 * var(--stage-w, 1vw));
+  height: calc(7 * var(--stage-h, 1vh));
   background: var(--rose);
   border-radius: 8px;
   overflow: hidden;
@@ -929,47 +929,47 @@ body[data-a11y-font="dyslexic"] .station {
 .payout span,
 .vote-bars span,
 .ballots article {
-  padding: 1.6vh 1.3vw;
+  padding: calc(1.6 * var(--stage-h, 1vh)) calc(1.3 * var(--stage-w, 1vw));
   background: linear-gradient(120deg, #25427b, #111933);
   border: 1px solid #536999;
-  border-radius: 1.6vh;
-  font: 700 2.5vh Arial;
+  border-radius: calc(1.6 * var(--stage-h, 1vh));
+  font: 700 calc(2.5 * var(--stage-h, 1vh)) Arial;
 }
 .payout span {
-  font-size: 2.2vh;
+  font-size: calc(2.2 * var(--stage-h, 1vh));
 }
 .payout b {
   color: var(--ice);
 }
 .vote-bars span {
-  width: 14vw;
+  width: calc(14 * var(--stage-w, 1vw));
 }
 .vote-bars i {
   display: block;
   background: var(--gold);
-  height: 0.9vh;
-  margin: 1vh 0;
+  height: calc(0.9 * var(--stage-h, 1vh));
+  margin: calc(1 * var(--stage-h, 1vh)) 0;
 }
 .ballots {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 2vh;
+  gap: calc(2 * var(--stage-h, 1vh));
   width: 100%;
 }
 .ballots article {
   text-align: left;
   display: flex;
   align-items: center;
-  gap: 1vw;
-  min-height: 14vh;
-  font-size: 2.65vh;
+  gap: calc(1 * var(--stage-w, 1vw));
+  min-height: calc(14 * var(--stage-h, 1vh));
+  font-size: calc(2.65 * var(--stage-h, 1vh));
 }
 .skip-read .miles {
   display: block;
   position: absolute;
   bottom: 100%;
   right: 0;
-  width: 11vh;
+  width: calc(11 * var(--stage-h, 1vh));
 }
 @media (prefers-reduced-motion: no-preference) {
   .payoff h1,
@@ -1031,13 +1031,13 @@ body[data-a11y-font="dyslexic"] .station {
   }
 }
 .broadcast h1:has(em) {
-  font-size: 5.3vh;
+  font-size: calc(5.3 * var(--stage-h, 1vh));
 }
 .broadcast .vote-bars {
   align-items: stretch;
 }
 .receipt strong {
-  font-size: min(11vw, 48px);
+  font-size: min(calc(11 * var(--stage-w, 1vw)), 48px);
 }
 .side-panel:not(.receipt) {
   justify-content: flex-start;
@@ -1049,7 +1049,7 @@ body[data-a11y-font="dyslexic"] .station {
   margin-top: 0;
 }
 .side-panel:has(.nominee, .bluff, textarea) h2 {
-  font-size: clamp(21px, 6.6vw, 30px);
+  font-size: clamp(21px, calc(6.6 * var(--stage-w, 1vw)), 30px);
   margin-block: auto;
 }
 .side-panel:has(.nominee, .bluff, textarea) .commit {
@@ -1081,6 +1081,6 @@ body[data-a11y-font="dyslexic"] .station {
  @keyframes stamp-seal{0%{transform:scale(.95);box-shadow:0 0 0 3px #65ffe0}55%{transform:scale(1.015)}100%{transform:none;box-shadow:0 0 0 9px transparent}}
 }
 
-.receipt .paycheck{font-size:clamp(20px,6vw,36px);font-variant-numeric:tabular-nums}
+.receipt .paycheck{font-size:clamp(20px,calc(6 * var(--stage-w, 1vw)),36px);font-variant-numeric:tabular-nums}
 .receipt q,.receipt p{overflow-wrap:anywhere;max-width:100%;line-height:1.32}
 .receipt q{max-height:22svh;overflow:auto;font-weight:700}
