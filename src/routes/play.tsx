@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { heartbeatPlayer, readPlayerGameState, setAudienceMode } from "@/lib/rooms.functions";
+import { heartbeatPlayer, readPlayerGameState, joinRoom } from "@/lib/rooms.functions";
 import {
   lockAnswer,
   activate2x,
@@ -152,10 +152,14 @@ type LobbyPlayer = {
 const ROOM_STATE_COLUMNS =
   "id, status, phase, current_category, current_question_text, current_answers, current_correct_index, current_explanation, question_started_at, question_duration_ms, dropped_indexes, is_paused, host_last_seen_at, wildcard, glitch_active_until, round_number, sudden_death_session_ids, asym_format, asym_prompt, asym_source_session_id, asym_submissions, asym_votes, asym_phase_ends_at";
 
-export function PlayPage({localPlayer}:{localPlayer?:NonNullable<ReturnType<typeof loadPlayerSession>>}={}) {
+export function PlayPage({
+  localPlayer,
+}: { localPlayer?: NonNullable<ReturnType<typeof loadPlayerSession>> } = {}) {
   const navigate = useNavigate();
   const heartbeatFn = useServerFn(heartbeatPlayer);
-  const setAudienceFn = useServerFn(setAudienceMode);
+  const joinFn = useServerFn(joinRoom);
+  const [switching, setSwitching] = useState(false);
+  const roleVersion = useRef(0);
   const lockFn = useServerFn(lockAnswer);
   const activate2xFn = useServerFn(activate2x);
   const readSaboteurClueFn = useServerFn(readSaboteurClue);
@@ -196,7 +200,7 @@ export function PlayPage({localPlayer}:{localPlayer?:NonNullable<ReturnType<type
       return;
     }
     setSession(s);
-  }, [navigate,localPlayer]);
+  }, [navigate, localPlayer]);
 
   useEffect(() => {
     if (!session) return;
@@ -237,9 +241,11 @@ export function PlayPage({localPlayer}:{localPlayer?:NonNullable<ReturnType<type
       let meRevision = 0;
       const refreshSelf = async () => {
         const revision = ++meRevision;
+        const version = roleVersion.current;
         try {
           const own = await readPlayerGameState({ data: { roomId, sessionId: session.sessionId } });
-          if (!cancelled && own && revision === meRevision) setMe(own as Me);
+          if (!cancelled && own && revision === meRevision && version === roleVersion.current)
+            setMe(own as Me);
         } catch {
           // Keep the last snapshot. Realtime reconnect and heartbeat retry.
         }
@@ -272,6 +278,7 @@ export function PlayPage({localPlayer}:{localPlayer?:NonNullable<ReturnType<type
       reconcileGame = () => {
         void refreshSelf();
         void refreshRoom();
+        void loadAllPlayers();
       };
       channel = supabase
         .channel(`play-${roomId}`)
@@ -303,7 +310,6 @@ export function PlayPage({localPlayer}:{localPlayer?:NonNullable<ReturnType<type
         .subscribe((status) => {
           if (cancelled || status !== "SUBSCRIBED") return;
           // Reconcile any changes missed before subscribing or while disconnected.
-          void loadAllPlayers();
           reconcileGame?.();
         });
 
@@ -526,18 +532,32 @@ export function PlayPage({localPlayer}:{localPlayer?:NonNullable<ReturnType<type
   const wildcardRule = room.wildcard ? WILDCARD_RULES[room.wildcard as Wildcard] : null;
 
   const toggleAudience = async () => {
-    if (!session) return;
+    if (!session || switching || localPlayer) return;
+    if (
+      !isAudience &&
+      !window.confirm(
+        "Switch to watching only? You won’t be able to answer while watching. If late joins are closed, you may need to wait until the next game to return.",
+      )
+    )
+      return;
     Haptics.tap();
+    setSwitching(true);
     try {
-      await setAudienceFn({
+      const result = await joinFn({
         data: {
           roomCode: session.roomCode,
           sessionId: session.sessionId,
-          isAudience: !isAudience,
+          nickname: me?.nickname || session.nickname,
+          role: isAudience ? "player" : "audience",
         },
       });
-    } catch {
-      /* ignore */
+      roleVersion.current++;
+      setMe((old) => (old ? { ...old, is_audience: result.isAudience } : old));
+      setConnectionAttempt((n) => n + 1);
+    } catch (e) {
+      toast.error((e as Error).message || "Couldn’t switch. Please try again.");
+    } finally {
+      setSwitching(false);
     }
   };
 
@@ -568,7 +588,9 @@ export function PlayPage({localPlayer}:{localPlayer?:NonNullable<ReturnType<type
         Haptics.wrong();
         play("wrong");
       } else {
-        if (finalAnswerPhase) Haptics.sealed(); else if (feedback?.saved) Haptics.switchPick(); else Haptics.lock();
+        if (finalAnswerPhase) Haptics.sealed();
+        else if (feedback?.saved) Haptics.switchPick();
+        else Haptics.lock();
       }
     } catch {
       setAnswerFeedback((current) =>
@@ -629,7 +651,7 @@ export function PlayPage({localPlayer}:{localPlayer?:NonNullable<ReturnType<type
                   void toggleAudience();
                 }}
               >
-                Switch to {isAudience ? "player" : "audience"} mode
+                {isAudience ? "Join as player" : "Watch only"}
               </button>
               <button
                 onClick={() => {
@@ -660,11 +682,21 @@ export function PlayPage({localPlayer}:{localPlayer?:NonNullable<ReturnType<type
           </div>
         )}
         {isAudience ? (
-          <AudienceSoundboard
-            roomCode={session.roomCode}
-            nickname={session.nickname}
-            sessionId={me?.session_id ?? ""}
-          />
+          <>
+            <button
+              type="button"
+              disabled={switching}
+              className="min-h-14 w-full rounded-xl bg-amber-300 text-lg font-black text-slate-950"
+              onClick={() => void toggleAudience()}
+            >
+              {switching ? "Joining…" : "Join as player"}
+            </button>
+            <AudienceSoundboard
+              roomCode={session.roomCode}
+              nickname={session.nickname}
+              sessionId={me?.session_id ?? ""}
+            />
+          </>
         ) : room.phase === "ended" || room.phase === "credits" ? (
           me ? (
             <PlayerVictoryScreen
@@ -788,7 +820,11 @@ export function PlayPage({localPlayer}:{localPlayer?:NonNullable<ReturnType<type
                       )}
                     </div>
                     <p className="prompt">{room.current_question_text}</p>
-                    <AnswerStatus key={savedAnswer?.lockedAt??"open"} message={answerStatus} tone={answerStatusTone} />
+                    <AnswerStatus
+                      key={savedAnswer?.lockedAt ?? "open"}
+                      message={answerStatus}
+                      tone={answerStatusTone}
+                    />
                     <AnswerGrid
                       disabled={!answersOpen || savedAnswer != null}
                       labels={room.current_answers ?? []}
@@ -813,7 +849,11 @@ export function PlayPage({localPlayer}:{localPlayer?:NonNullable<ReturnType<type
                   )}
                 </div>
                 <p className="prompt">{room.current_question_text}</p>
-                <AnswerStatus key={savedAnswer?.lockedAt??"open"} message={answerStatus} tone={answerStatusTone} />
+                <AnswerStatus
+                  key={savedAnswer?.lockedAt ?? "open"}
+                  message={answerStatus}
+                  tone={answerStatusTone}
+                />
                 <AnswerGrid
                   disabled={!answersOpen}
                   labels={room.current_answers ?? []}
@@ -1019,7 +1059,11 @@ export function PlayPage({localPlayer}:{localPlayer?:NonNullable<ReturnType<type
                 )}
 
                 {room.phase === "question" && (
-                  <AnswerStatus key={savedAnswer?.lockedAt??"open"} message={answerStatus} tone={answerStatusTone} />
+                  <AnswerStatus
+                    key={savedAnswer?.lockedAt ?? "open"}
+                    message={answerStatus}
+                    tone={answerStatusTone}
+                  />
                 )}
 
                 <div
@@ -1117,10 +1161,10 @@ export function PlayPage({localPlayer}:{localPlayer?:NonNullable<ReturnType<type
               </div>
             ) : (
               <LobbyWaitingCard
-                waiting={room.phase==="lobby"&&!localPlayer}
+                waiting={room.phase === "lobby" && !localPlayer}
                 nickname={me?.nickname ?? ""}
                 avatarUrl={me?.avatar_url ?? null}
-                playerCount={allPlayers.length}
+                playerCount={Math.max(1, allPlayers.length)}
               />
             )}
           </>
@@ -1226,7 +1270,7 @@ function LobbyWaitingCard({
   nickname: string;
   avatarUrl: string | null;
   playerCount: number;
-  waiting:boolean;
+  waiting: boolean;
 }) {
   return (
     <section className="greenroom">
@@ -1237,15 +1281,23 @@ function LobbyWaitingCard({
           <span>{nickname.slice(0, 1).toUpperCase()}</span>
         )}
       </div>
-      <strong>You're in</strong>
+      <strong>Joined as player</strong>
       <h2>{nickname || "Player"}</h2>
       <p>
         {playerCount} {playerCount === 1 ? "player" : "players"} in the room
       </p>
       <div>
-        {waiting?<>On the screen with the QR code, press <b>Start show</b>.</>:"Get ready for the next question."}
+        {waiting ? (
+          <>
+            On the screen with the QR code, press <b>Start show</b>.
+          </>
+        ) : (
+          "Get ready for the next question."
+        )}
         <br />
-        {waiting?"Then answer here. One player is enough.":"Answer here when the choices light up."}
+        {waiting
+          ? "Then answer here. One player is enough."
+          : "Answer here when the choices light up."}
       </div>
     </section>
   );

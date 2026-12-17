@@ -29,7 +29,9 @@ vi.mock("@tanstack/react-start", () => ({
     handler: (handler: unknown) => handler,
   }),
 }));
-vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: database }));
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: database,
+}));
 
 const ok = (data: unknown = null) => ({ data, error: null });
 function query(result: unknown) {
@@ -77,7 +79,9 @@ describe("trivia server flow with an isolated database fixture", () => {
       playerId: "player",
       resumed: false,
     });
-    expect(playerInsert.insert).toHaveBeenCalledWith(expect.objectContaining({ nickname: "Sam" }));
+    expect(playerInsert.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ nickname: "Sam", is_audience: false }),
+    );
 
     query(ok({ id: "room", status: "playing", allow_late_joiners: false }));
     query(ok({ id: "player", score: 300, funny_sound_id: "sample-sound" }));
@@ -87,6 +91,68 @@ describe("trivia server flow with an isolated database fixture", () => {
       resumed: true,
     });
     expect(playerUpdate.update.mock.calls[0][0]).not.toHaveProperty("score");
+  });
+
+  it.each([undefined, "player"] as const)(
+    "restores an audience seat on normal join (%s)",
+    async (role) => {
+      query(ok({ id: "room", status: "lobby", allow_late_joiners: false }));
+      query(
+        ok({
+          id: "p",
+          is_audience: true,
+          team: null,
+          score: 300,
+          funny_sound_id: "sound",
+        }),
+      );
+      query(ok({ team_mode: true }));
+      query(ok([{ team: "red" }]));
+      const write = query(ok({ id: "p" }));
+      const result = await joinRoom({
+        data: { ...players, nickname: "Sam", role },
+      });
+      expect(result).toMatchObject({
+        resumed: true,
+        playerId: "p",
+        isAudience: false,
+        funnySoundId: "sound",
+      });
+      expect(write.update.mock.calls[0][0]).toEqual({
+        nickname: "Sam",
+        is_audience: false,
+        team: "blue",
+        last_seen_at: expect.any(String),
+        funny_sound_id: "sound",
+      });
+      expect(write.eq).toHaveBeenCalledWith("session_id", playerSessionKey(sessionId));
+    },
+  );
+  it("writes an intentional audience join in one insert, never a transient player", async () => {
+    query(ok({ id: "room", status: "lobby" }));
+    query(ok());
+    query(ok([]));
+    const write = query(ok({ id: "p" }));
+    await joinRoom({ data: { ...players, nickname: "Sam", role: "audience" } });
+    expect(write.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ is_audience: true, team: null }),
+    );
+    expect(database.from).toHaveBeenCalledTimes(4);
+  });
+  it("honors a closed room on audience promotion", async () => {
+    query(ok({ id: "room", status: "playing", allow_late_joiners: false }));
+    query(ok({ id: "p", is_audience: true }));
+    await expect(
+      joinRoom({ data: { ...players, nickname: "Sam", role: "player" } }),
+    ).rejects.toThrow("no longer accepting");
+  });
+  it("does not claim success if rejoining fails", async () => {
+    query(ok({ id: "room", status: "lobby" }));
+    query(ok({ id: "p", is_audience: true, team: "red", funny_sound_id: "one" }));
+    query({ error: { message: "lost connection" }, data: null });
+    await expect(joinRoom({ data: { ...players, nickname: "Sam" } })).rejects.toThrow(
+      "Could not reconnect",
+    );
   });
 
   it("locks and scores an on-time answer and marks the reveal as a single operation", async () => {
@@ -145,7 +211,9 @@ describe("trivia server flow with an isolated database fixture", () => {
     );
 
     query(ok({ id: "room", phase: "reveal", question_started_at: started }));
-    await expect(endQuestion({ data: host })).resolves.toMatchObject({ alreadyScored: true });
+    await expect(endQuestion({ data: host })).resolves.toMatchObject({
+      alreadyScored: true,
+    });
     expect(database.rpc).toHaveBeenCalledTimes(1);
   });
 
@@ -170,8 +238,17 @@ describe("trivia server flow with an isolated database fixture", () => {
 describe("release regressions", () => {
   it("retries final scoring after the atomic write fails", async () => {
     const startedAt = new Date().toISOString();
-    const room = { id: "room", phase: "final_question", question_started_at: startedAt };
-    const player = { id: "player", score: 100, final_wager: 25, final_answer: 2 };
+    const room = {
+      id: "room",
+      phase: "final_question",
+      question_started_at: startedAt,
+    };
+    const player = {
+      id: "player",
+      score: 100,
+      final_wager: 25,
+      final_answer: 2,
+    };
 
     for (const result of [{ data: null, error: { message: "write failed" } }, ok(true)]) {
       query(ok(room));
@@ -180,7 +257,10 @@ describe("release regressions", () => {
       database.rpc.mockResolvedValueOnce(result);
       if (result.error)
         await expect(scoreFinalRound({ data: host })).rejects.toThrow("write failed");
-      else await expect(scoreFinalRound({ data: host })).resolves.toEqual({ ok: true });
+      else
+        await expect(scoreFinalRound({ data: host })).resolves.toEqual({
+          ok: true,
+        });
     }
 
     expect(database.rpc).toHaveBeenCalledTimes(2);
@@ -204,7 +284,10 @@ describe("release regressions", () => {
     database.rpc.mockResolvedValueOnce(ok({ id: "custom-room", room_code: "PART" }));
     await expect(
       createRoom({ data: { hostSessionId, customPackCode: "PARTY" } }),
-    ).resolves.toMatchObject({ id: "custom-room", customPack: { title: "Party" } });
+    ).resolves.toMatchObject({
+      id: "custom-room",
+      customPack: { title: "Party" },
+    });
     expect(database.from).toHaveBeenCalledTimes(1);
     expect(database.rpc).toHaveBeenCalledWith(
       "create_custom_game_room",
@@ -234,7 +317,12 @@ describe("wildcard rules", () => {
       query(ok({ correct_index: 2 }));
       query(
         ok([
-          { id: "a-leader", nickname: "Leader", score: leaderScore, current_answer: 0 },
+          {
+            id: "a-leader",
+            nickname: "Leader",
+            score: leaderScore,
+            current_answer: 0,
+          },
           {
             id: "fast",
             nickname: "Fast",
@@ -314,7 +402,12 @@ describe("wildcard rules", () => {
     expect(database.rpc).toHaveBeenCalledWith(
       "commit_wildcard_result",
       expect.objectContaining({
-        p_wildcard_outcome: { type: "heist", leader: "Leader", amount: 0, winner: null },
+        p_wildcard_outcome: {
+          type: "heist",
+          leader: "Leader",
+          amount: 0,
+          winner: null,
+        },
         p_players: expect.arrayContaining([expect.objectContaining({ id: "leader", score: 1500 })]),
       }),
     );
@@ -352,7 +445,9 @@ describe("wildcard rules", () => {
     query(ok());
     query(ok());
     const update = query(ok());
-    await expect(nextQuestion({ data: host })).resolves.toMatchObject({ wildcard: "sudden_drop" });
+    await expect(nextQuestion({ data: host })).resolves.toMatchObject({
+      wildcard: "sudden_drop",
+    });
     const room = update.update.mock.calls[0][0];
     expect(room.question_duration_ms).toBe(12_000);
     expect(new Set(room.dropped_indexes).size).toBe(2);
@@ -360,7 +455,10 @@ describe("wildcard rules", () => {
 
     query(ok({ id: roomId, wildcard: "sudden_drop", phase: "question" }));
     query(ok({ correct_index: room.current_correct_index }));
-    await expect(dropWrongAnswer({ data: host })).resolves.toEqual({ ok: false, dropped: null });
+    await expect(dropWrongAnswer({ data: host })).resolves.toEqual({
+      ok: false,
+      dropped: null,
+    });
   });
 
   it("returns a stable decoy only to the authenticated, active Saboteur", async () => {

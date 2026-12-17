@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { useServerFn } from "@tanstack/react-start";
-import { joinRoom, setAudienceMode } from "@/lib/rooms.functions";
+import { joinRoom } from "@/lib/rooms.functions";
 import { getOrCreateSessionId, loadPlayerSession, savePlayerSession } from "@/lib/player-session";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -15,7 +15,10 @@ export const Route = createFileRoute("/audience")({
   head: () => ({
     meta: [
       { title: "Watch as audience — Beat the Drop Trivia" },
-      { name: "description", content: "Cheer, vote, and play along without taking a player slot." },
+      {
+        name: "description",
+        content: "Cheer, vote, and play along without taking a player slot.",
+      },
     ],
   }),
   component: AudiencePage,
@@ -32,17 +35,23 @@ function AudiencePage() {
   const navigate = useNavigate();
   const search = useSearch({ from: "/audience" });
   const joinFn = useServerFn(joinRoom);
-  const setAudienceFn = useServerFn(setAudienceMode);
+  const seat = useRef<string>("");
+  const joining = useRef(false);
 
-  const existing = typeof window !== "undefined" ? loadPlayerSession() : null;
   const sanitizeCode = (v: string) =>
     v
       .toUpperCase()
       .replace(/[^A-Z]/g, "")
       .slice(0, 4);
 
-  const [code, setCode] = useState(sanitizeCode(search.code ?? existing?.roomCode ?? ""));
-  const [nickname, setNickname] = useState(existing?.nickname ?? "");
+  const [code, setCode] = useState(sanitizeCode(search.code ?? ""));
+  const [nickname, setNickname] = useState("");
+  useEffect(() => {
+    const saved = loadPlayerSession();
+    if (!saved) return;
+    if (!search.code) setCode((current) => current || saved.roomCode);
+    setNickname((current) => current || saved.nickname);
+  }, [search.code]);
   const [joined, setJoined] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,23 +98,35 @@ function AudiencePage() {
     };
   }, [joined, code]);
 
-  async function handleJoin(e: React.FormEvent) {
-    e.preventDefault();
+  async function enter(role: "audience" | "player") {
+    if (joining.current) return;
     if (code.length !== 4 || nickname.trim().length < 1) return;
+    joining.current = true;
     setSubmitting(true);
     setError(null);
     try {
-      const sid = getOrCreateSessionId();
+      const sid = (seat.current ||= getOrCreateSessionId());
       const player = await joinFn({
-        data: { roomCode: code, nickname: nickname.trim(), sessionId: sid },
+        data: {
+          roomCode: code,
+          nickname: nickname.trim(),
+          sessionId: sid,
+          role,
+        },
       });
       setAudienceId(player.playerId);
-      await setAudienceFn({ data: { roomCode: code, sessionId: sid, isAudience: true } });
-      savePlayerSession({ sessionId: sid, roomCode: code, nickname: nickname.trim() });
-      setJoined(true);
+
+      savePlayerSession({
+        sessionId: sid,
+        roomCode: code,
+        nickname: nickname.trim(),
+      });
+      if (role === "player") await navigate({ to: "/play", replace: true });
+      else setJoined(true);
     } catch (err) {
       setError((err as Error).message);
     } finally {
+      joining.current = false;
       setSubmitting(false);
     }
   }
@@ -136,10 +157,15 @@ function AudiencePage() {
             <div className="text-xs font-bold uppercase tracking-[0.4em] text-accent">Audience</div>
             <h1 className="mt-2 font-display text-4xl font-bold tracking-tight">Watch and cheer</h1>
             <p className="mt-2 text-sm text-muted-foreground">
-              You won't take a player slot. Send reactions, see live scores, and vote on bonus
-              polls.
+              Watch only and send reactions. To answer questions, choose Join as player.
             </p>
-            <form onSubmit={handleJoin} className="mt-8 flex flex-col gap-5">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void enter("audience");
+              }}
+              className="mt-8 flex flex-col gap-5"
+            >
               <div>
                 <label className="mb-2 block text-xs uppercase tracking-[0.2em] text-muted-foreground">
                   Room code
@@ -147,6 +173,7 @@ function AudiencePage() {
                 <input
                   value={code}
                   onChange={(e) => setCode(sanitizeCode(e.target.value))}
+                  aria-label="Room code"
                   placeholder="ABCD"
                   className="w-full rounded-2xl border border-border bg-card px-5 py-5 text-center font-mono text-4xl font-black tracking-[0.4em] outline-none focus:border-foreground"
                 />
@@ -158,6 +185,7 @@ function AudiencePage() {
                 <input
                   value={nickname}
                   onChange={(e) => setNickname(e.target.value.slice(0, 20))}
+                  aria-label="Your name"
                   placeholder="Audience name"
                   className="w-full rounded-2xl border border-border bg-card px-5 py-4 text-lg outline-none focus:border-foreground"
                 />
@@ -175,6 +203,20 @@ function AudiencePage() {
                 {submitting ? "Joining…" : "Join as audience"}
               </button>
             </form>
+            <button
+              className="mt-4 min-h-12 w-full font-bold text-amber-300"
+              disabled={submitting}
+              onClick={() => {
+                if (code.length === 4 && nickname.trim()) void enter("player");
+                else
+                  void navigate({
+                    to: "/join",
+                    search: { code: code || undefined },
+                  });
+              }}
+            >
+              Join as player
+            </button>
           </div>
         </div>
       </main>
@@ -190,6 +232,18 @@ function AudiencePage() {
           <div className="mt-2 text-sm text-muted-foreground">{audienceCount} in the audience</div>
         </div>
 
+        <button
+          className="my-4 min-h-14 w-full rounded-xl bg-amber-300 text-lg font-black text-slate-950"
+          disabled={submitting}
+          onClick={() => void enter("player")}
+        >
+          {submitting ? "Joining…" : "Join as player"}
+        </button>
+        {error && (
+          <p role="alert" className="text-center text-red-300">
+            {error}
+          </p>
+        )}
         <div className="my-auto rounded-3xl border border-border bg-card p-6 shadow-sm">
           <h2 className="text-center text-lg font-bold">Reactions</h2>
           <p className="mt-1 text-center text-xs text-muted-foreground">
@@ -210,7 +264,7 @@ function AudiencePage() {
         </div>
 
         <div className="text-center text-xs text-muted-foreground">
-          You can rejoin as a player by visiting <span className="font-mono">/join</span>.
+          Watching only · Join as player to answer questions.
         </div>
       </div>
     </main>

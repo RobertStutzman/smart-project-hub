@@ -1,4 +1,4 @@
-import {playFunnySoundById} from "@/lib/funny-sounds";
+import { playFunnySoundById } from "@/lib/funny-sounds";
 import { ShowMark } from "@/components/show/ShowMark";
 import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
@@ -114,14 +114,16 @@ function JoinPage() {
     try {
       const sid = getOrCreateSessionId();
       const result = await joinFn({
-        data: { roomCode: code, nickname: trimmedNickname, sessionId: sid },
+        data: { roomCode: code, nickname: trimmedNickname, sessionId: sid, role: "player" },
       });
       savePlayerSession({ sessionId: sid, roomCode: code, nickname: trimmedNickname });
       setSessionId(sid);
       setPlayerId(result.playerId);
-      try{playFunnySoundById(result.funnySoundId,result.playerId)}catch{}
+      try {
+        playFunnySoundById(result.funnySoundId, result.playerId);
+      } catch {}
       if (addPhoto) setStep("consent");
-      else void navigate({ to: "/play" });
+      else await navigate({ to: "/play", replace: true });
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -253,17 +255,23 @@ function JoinPage() {
                     : "bg-white/10 text-amber-100/40"
                 }`}
               >
-                {submitting ? "Joining…" : "Join game"}
+                {submitting ? "Joining…" : "Join as player"}
               </button>
             </form>
             <div className="ticket-end">
-              <button
-                type="button"
-                onClick={() => navigate({ to: "/audience", search: { code: code || undefined } })}
-                className="font-semibold text-amber-200 underline underline-offset-2 hover:text-amber-100"
-              >
-                Watch as audience
-              </button>
+              <details>
+                <summary className="flex min-h-12 cursor-pointer items-center justify-center text-sm text-slate-300">
+                  Just watching? ▾
+                </summary>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => navigate({ to: "/audience", search: { code: code || undefined } })}
+                  className="font-semibold text-amber-200 underline underline-offset-2 hover:text-amber-100"
+                >
+                  Watch as audience
+                </button>
+              </details>
             </div>
           </div>
         ) : step === "consent" ? (

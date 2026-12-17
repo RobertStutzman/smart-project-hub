@@ -1084,3 +1084,15 @@ body[data-a11y-font="dyslexic"] .station {
 .receipt .paycheck{font-size:clamp(20px,calc(6 * var(--stage-w, 1vw)),36px);font-variant-numeric:tabular-nums}
 .receipt q,.receipt p{overflow-wrap:anywhere;max-width:100%;line-height:1.32}
 .receipt q{max-height:22svh;overflow:auto;font-weight:700}
+
+/* Keep the host roster legible even against the bright stage lights. */
+.lobby .roster b {
+  background: #08132e;
+  border: 1px solid #7389be;
+  border-radius: 6px;
+  padding: 2px 8px;
+  line-height: 1.15;
+  text-shadow: 0 1px 3px #000;
+}
+.lobby .roster b:only-child {max-width: 95%}
+.ticket-end summary::-webkit-details-marker {display:none}

@@ -64,7 +64,11 @@ export const createRoom = createServerFn({ method: "POST" })
       if (pp.expires_at && new Date(pp.expires_at) < new Date())
         throw new Error("This custom code has expired.");
       if (pp.single_use && pp.used_at) throw new Error("This custom code has already been used.");
-      customPack = { id: pp.id, category_tag: pp.category_tag, title: pp.title };
+      customPack = {
+        id: pp.id,
+        category_tag: pp.category_tag,
+        title: pp.title,
+      };
     }
 
     if (!customPack) {
@@ -82,7 +86,12 @@ export const createRoom = createServerFn({ method: "POST" })
           .from("rooms")
           .update({ host_last_seen_at: new Date().toISOString() })
           .eq("id", existing.id);
-        return { id: existing.id, roomCode: existing.room_code, resumed: true, customPack: null };
+        return {
+          id: existing.id,
+          roomCode: existing.room_code,
+          resumed: true,
+          customPack: null,
+        };
       }
     }
 
@@ -98,7 +107,11 @@ export const createRoom = createServerFn({ method: "POST" })
           })
         : await supabaseAdmin
             .from("rooms")
-            .insert({ room_code: code, host_session_id: hostKey, status: "lobby" })
+            .insert({
+              room_code: code,
+              host_session_id: hostKey,
+              status: "lobby",
+            })
             .select("id, room_code")
             .single();
       const row = created as { id: string; room_code: string } | null;
@@ -125,6 +138,7 @@ export const joinRoom = createServerFn({ method: "POST" })
         .length(4)
         .regex(/^[A-Z]+$/),
       nickname: z.string().trim().min(1).max(20),
+      role: z.enum(["player", "audience"]).optional(),
       sessionId: z.string().min(8).max(128),
     }).parse,
   )
@@ -140,13 +154,49 @@ export const joinRoom = createServerFn({ method: "POST" })
 
     const { data: existing, error: playerReadError } = await supabaseAdmin
       .from("players")
-      .select("id, score, streak_count, funny_sound_id")
+      .select("id, score, streak_count, funny_sound_id, is_audience, team")
       .eq("room_id", room.id)
       .eq("session_id", playerSessionKey(data.sessionId))
       .maybeSingle();
 
     if (playerReadError) throw new Error("Could not check your player session. Try again.");
 
+    // A normal QR/manual join always claims a playing seat, even after spectating.
+    // Write the role with the seat so a new spectator never briefly enables Start.
+    const watching = data.role === "audience";
+    if (
+      (!existing || (existing.is_audience && !watching)) &&
+      !room.allow_late_joiners &&
+      room.status !== "lobby"
+    ) {
+      throw new Error("This room is no longer accepting new players.");
+    }
+    // Determine team assignment if team mode is on (balance counts)
+    let team: "red" | "blue" | null = null;
+    const needsTeam = !watching && (!existing || (existing.is_audience && !existing.team));
+    if (needsTeam) {
+      const { data: roomFull, error: teamModeError } = await supabaseAdmin
+        .from("rooms")
+        .select("team_mode")
+        .eq("id", room.id)
+        .maybeSingle();
+      if (teamModeError) throw new Error("Could not load this game’s settings. Try again.");
+      if ((roomFull as { team_mode?: boolean } | null)?.team_mode) {
+        const { data: existingPlayers, error: teamReadError } = await supabaseAdmin
+          .from("players")
+          .select("team")
+          .eq("room_id", room.id)
+          .eq("is_audience", false);
+        if (teamReadError) throw new Error("Could not assign a team. Try again.");
+        const red = (existingPlayers ?? []).filter(
+          (p) => (p as { team?: string }).team === "red",
+        ).length;
+        const blue = (existingPlayers ?? []).filter(
+          (p) => (p as { team?: string }).team === "blue",
+        ).length;
+        team = red <= blue ? "red" : "blue";
+      }
+    }
     if (existing) {
       // Reconnect: refresh nickname + heartbeat; backfill funny sound if missing.
       const funnySoundId = existing.funny_sound_id ?? (await assignFunnySoundId(room.id));
@@ -154,40 +204,24 @@ export const joinRoom = createServerFn({ method: "POST" })
         .from("players")
         .update({
           nickname: data.nickname,
+          is_audience: watching,
+          ...(needsTeam ? { team } : {}),
           last_seen_at: new Date().toISOString(),
           funny_sound_id: funnySoundId,
         })
-        .eq("id", existing.id);
-      if (reconnectError) throw new Error("Could not reconnect to the game. Try again.");
-      return { roomId: room.id, playerId: existing.id, resumed: true, funnySoundId };
-    }
-
-    if (!room.allow_late_joiners && room.status !== "lobby") {
-      throw new Error("This room is no longer accepting new players.");
-    }
-
-    // Determine team assignment if team mode is on (balance counts)
-    let team: "red" | "blue" | null = null;
-    const { data: roomFull, error: teamModeError } = await supabaseAdmin
-      .from("rooms")
-      .select("team_mode")
-      .eq("id", room.id)
-      .maybeSingle();
-    if (teamModeError) throw new Error("Could not load this game’s settings. Try again.");
-    if ((roomFull as { team_mode?: boolean } | null)?.team_mode) {
-      const { data: existingPlayers, error: teamReadError } = await supabaseAdmin
-        .from("players")
-        .select("team")
+        .eq("id", existing.id)
         .eq("room_id", room.id)
-        .eq("is_audience", false);
-      if (teamReadError) throw new Error("Could not assign a team. Try again.");
-      const red = (existingPlayers ?? []).filter(
-        (p) => (p as { team?: string }).team === "red",
-      ).length;
-      const blue = (existingPlayers ?? []).filter(
-        (p) => (p as { team?: string }).team === "blue",
-      ).length;
-      team = red <= blue ? "red" : "blue";
+        .eq("session_id", playerSessionKey(data.sessionId))
+        .select("id")
+        .single();
+      if (reconnectError) throw new Error("Could not reconnect to the game. Try again.");
+      return {
+        roomId: room.id,
+        playerId: existing.id,
+        resumed: true,
+        funnySoundId,
+        isAudience: watching,
+      };
     }
 
     const funnySoundId = await assignFunnySoundId(room.id);
@@ -197,6 +231,7 @@ export const joinRoom = createServerFn({ method: "POST" })
       .insert({
         room_id: room.id,
         nickname: data.nickname,
+        is_audience: watching,
         session_id: playerSessionKey(data.sessionId),
         team,
         funny_sound_id: funnySoundId,
@@ -204,7 +239,13 @@ export const joinRoom = createServerFn({ method: "POST" })
       .select("id")
       .single();
     if (playerErr) throw new Error(playerErr.message);
-    return { roomId: room.id, playerId: player.id, resumed: false, funnySoundId };
+    return {
+      roomId: room.id,
+      playerId: player.id,
+      resumed: false,
+      funnySoundId,
+      isAudience: watching,
+    };
   });
 
 export const toggleTeamMode = createServerFn({ method: "POST" })
@@ -278,7 +319,11 @@ export const getTeamStandings = createServerFn({ method: "GET" })
       .select("team, score, is_audience")
       .eq("room_id", room.id);
     const standings = computeTeamStandings(
-      (players ?? []) as { team: "red" | "blue" | null; score: number; is_audience: boolean }[],
+      (players ?? []) as {
+        team: "red" | "blue" | null;
+        score: number;
+        is_audience: boolean;
+      }[],
     );
     return { teamMode: true as const, standings };
   });
@@ -435,36 +480,15 @@ export const updatePlayerAvatar = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-export const setAudienceMode = createServerFn({ method: "POST" })
-  .inputValidator(
-    z.object({
-      roomCode: z.string().length(4),
-      sessionId: z.string().min(8).max(128),
-      isAudience: z.boolean(),
-    }).parse,
-  )
-  .handler(async ({ data }) => {
-    const { data: room } = await supabaseAdmin
-      .from("rooms")
-      .select("id")
-      .eq("room_code", data.roomCode)
-      .maybeSingle();
-    if (!room) throw new Error("Room not found");
-    const { error } = await supabaseAdmin
-      .from("players")
-      .update({ is_audience: data.isAudience })
-      .eq("room_id", room.id)
-      .eq("session_id", playerSessionKey(data.sessionId));
-    if (error) throw new Error(error.message);
-    return { ok: true };
-  });
-
 // Return all distinct categories that have questions in the DB, with counts.
 // Drives the "Surprise Mix" picker in the host lobby.
 export const listCategories = createServerFn({ method: "GET" }).handler(async () => {
   const { data, error } = await supabaseAdmin.rpc("list_question_categories");
   if (error) throw new Error(error.message);
-  const rows = (data ?? []) as Array<{ name: string; count: number | string }>;
+  const rows = (data ?? []) as Array<{
+    name: string;
+    count: number | string;
+  }>;
   return {
     categories: rows
       .map((r) => ({ name: r.name, count: Number(r.count) }))
@@ -535,7 +559,10 @@ export const setRoomContentRating = createServerFn({ method: "POST" })
 
 export const readPlayerGameState = createServerFn({ method: "POST" })
   .inputValidator(
-    z.object({ roomId: z.string().uuid(), sessionId: z.string().min(8).max(128) }).parse,
+    z.object({
+      roomId: z.string().uuid(),
+      sessionId: z.string().min(8).max(128),
+    }).parse,
   )
   .handler(async ({ data }) => {
     const { data: player, error } = await supabaseAdmin
@@ -550,7 +577,10 @@ export const readPlayerGameState = createServerFn({ method: "POST" })
 
 export const readHostGamePlayers = createServerFn({ method: "POST" })
   .inputValidator(
-    z.object({ roomId: z.string().uuid(), hostSessionId: z.string().min(8).max(128) }).parse,
+    z.object({
+      roomId: z.string().uuid(),
+      hostSessionId: z.string().min(8).max(128),
+    }).parse,
   )
   .handler(async ({ data }) => {
     const { data: room, error: roomError } = await supabaseAdmin
