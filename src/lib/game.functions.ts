@@ -759,7 +759,9 @@ export const endQuestion = createServerFn({ method: "POST" })
     const result = {
       p_room_id: room.id,
       p_started_at: room.question_started_at,
-      p_correct_index: correctIdx,
+      // Null on roast rounds (no answer key). The database function accepts
+      // null; only the generated argument type is narrower.
+      p_correct_index: correctIdx as number,
       p_players: playerWrites,
       p_answered: qAnswered,
       p_correct: qCorrect,
