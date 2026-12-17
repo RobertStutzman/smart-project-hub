@@ -1,3 +1,4 @@
+import { Pages, batch } from "@/components/admin/Pages";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useState } from "react";
@@ -17,8 +18,10 @@ function QuestionStatsPage() {
   const [rows, setRows] = useState<QuestionStatRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [sort, setSort] = useState<SortKey>("correct_rate");
-  const [minPlays, setMinPlays] = useState(5);
+  const [minPlays, setMinPlays] = useState(1);
+  const [page, go] = useState(0);
   const [search, setSearch] = useState("");
+  useEffect(() => go(0), [sort, minPlays, search]);
 
   useEffect(() => {
     void (async () => {
@@ -36,7 +39,12 @@ function QuestionStatsPage() {
     const f = rows
       .filter((r) => r.times_answered >= minPlays)
       .filter((r) =>
-        search ? r.question_text.toLowerCase().includes(search.toLowerCase()) : true,
+        search
+          ? [r.question_text, r.category, r.correct_answer]
+              .join(" ")
+              .toLowerCase()
+              .includes(search.trim().toLowerCase())
+          : true,
       );
     const sorted = [...f].sort((a, b) => {
       if (sort === "correct_rate") return a.correct_rate - b.correct_rate;
@@ -90,20 +98,20 @@ function QuestionStatsPage() {
         <section className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Stat label="Total questions" value={summary.questions.toLocaleString()} />
           <Stat label="Played at least once" value={summary.played.toLocaleString()} />
-          <Stat label="Total plays" value={summary.totalPlays.toLocaleString()} />
+          <Stat label="Answers submitted" value={summary.totalPlays.toLocaleString()} />
           <Stat label="Overall correct rate" value={`${Math.round(summary.overallRate * 100)}%`} />
         </section>
       )}
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <input
-          placeholder="Search question text…"
+          placeholder="Question, category or answer…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="rounded-full border border-border bg-background/60 px-4 py-2 text-sm"
         />
         <label className="flex items-center gap-2 text-sm text-muted-foreground">
-          Min plays
+          Min answers
           <input
             type="number"
             min={0}
@@ -124,6 +132,7 @@ function QuestionStatsPage() {
         </select>
       </div>
 
+      {rows && <Pages count={filtered.length} page={page} go={go} />}
       {!rows ? (
         <div className="py-20 text-center text-muted-foreground">Loading…</div>
       ) : (
@@ -141,7 +150,7 @@ function QuestionStatsPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((r) => {
+              {batch(filtered, page).map((r) => {
                 const pct = Math.round(r.correct_rate * 100);
                 const badge =
                   pct < 20
@@ -161,15 +170,16 @@ function QuestionStatsPage() {
                       <span
                         className={`inline-flex rounded-full px-2 py-0.5 text-xs font-bold ring-1 ${badge}`}
                       >
-                        {pct}%
+                        {r.times_answered ? pct + "%" : "—"}
                       </span>
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
-                      {(r.avg_response_ms / 1000).toFixed(1)}s
+                      {r.times_answered ? (r.avg_response_ms / 1000).toFixed(1) + "s" : "—"}
                     </td>
                     <td className="px-3 py-2">
                       <Link
                         to="/admin"
+                        search={{ edit: r.id }}
                         className="rounded-full border border-border px-3 py-1 text-xs hover:bg-background/60"
                       >
                         Edit

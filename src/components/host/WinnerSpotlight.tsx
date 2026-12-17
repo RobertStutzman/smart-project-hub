@@ -1,5 +1,7 @@
+import { encoreLine } from "@/lib/after-hours";
+import { Presenter } from "../show/Director";
 import { motion } from "framer-motion";
-import { Confetti } from "./Confetti";
+import { Crown } from "lucide-react";
 
 type Player = {
   id: string;
@@ -66,21 +68,8 @@ export function WinnerSpotlight({ players, children }: Props) {
       : 0;
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-black text-white">
-      {/* radial spotlight */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,oklch(0.35_0.18_85/0.4),oklch(0.05_0.02_270)_70%)]" />
-      <div className="pointer-events-none absolute inset-0 animate-pulse bg-[radial-gradient(circle_at_50%_40%,oklch(0.85_0.18_85/0.18),transparent_55%)]" />
-      {/* stage light beams */}
-      <div
-        className="pointer-events-none absolute inset-x-0 top-0 h-2/3 opacity-60"
-        style={{
-          background:
-            "conic-gradient(from 270deg at 50% 0%, transparent 70deg, oklch(0.85 0.18 85 / 0.18) 90deg, transparent 110deg, transparent 250deg, oklch(0.85 0.18 85 / 0.18) 270deg, transparent 290deg)",
-          maskImage: "radial-gradient(ellipse at top, black, transparent 70%)",
-        }}
-      />
-      <Confetti triggerKey={winner?.id ?? "none"} continuous count={260} />
-
+    <div className="studio champion">
+      <Presenter line="winner" />
       <div className="relative z-30 grid h-full place-items-center p-6">
         <div className="flex flex-col items-center gap-8 text-center">
           <motion.div
@@ -98,7 +87,7 @@ export function WinnerSpotlight({ players, children }: Props) {
             transition={{ type: "spring", stiffness: 180, damping: 14, delay: 0.2 }}
             className="text-7xl"
           >
-            🏆
+            <Crown color="#ffca66" aria-hidden />
           </motion.div>
 
           {winner ? (
@@ -134,6 +123,16 @@ export function WinnerSpotlight({ players, children }: Props) {
                 className="font-mono text-3xl font-black text-amber-200"
               >
                 {winner.score} pts
+                {live[1] && (
+                  <p className="mx-auto mt-2 max-w-xl font-sans text-base text-white">
+                    {encoreLine(
+                      winner.nickname,
+                      winner.score - live[1].score,
+                      winner.best_streak,
+                      winner.fastest_count,
+                    )}
+                  </p>
+                )}
               </motion.div>
 
               <motion.div

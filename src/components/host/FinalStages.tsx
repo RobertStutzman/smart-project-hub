@@ -1,3 +1,4 @@
+import { photoFinish } from "@/lib/after-hours";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { play, playEvent, playWagerBed, stopWagerBed } from "@/lib/sound-engine";
 
@@ -20,7 +21,13 @@ type Player = {
 // ─── Wager stage ────────────────────────────────────────────────────────
 type WagerPlayer = Pick<Player, "id" | "nickname" | "score" | "is_audience" | "final_locked_at">;
 
-export function FinalWagerStage({ players, silent = false }: { players: WagerPlayer[]; silent?: boolean }) {
+export function FinalWagerStage({
+  players,
+  silent = false,
+}: {
+  players: WagerPlayer[];
+  silent?: boolean;
+}) {
   const live = useMemo(() => players.filter((p) => !p.is_audience), [players]);
   const locked = useMemo(() => live.filter((p) => !!p.final_locked_at).length, [live]);
   const total = live.length;
@@ -29,11 +36,12 @@ export function FinalWagerStage({ players, silent = false }: { players: WagerPla
   // Spectacular FINAL ROUND slam on mount + wager bed loop while wagering.
   const [slamPhase, setSlamPhase] = useState<"hidden" | "slam" | "linger" | "done">("hidden");
   useEffect(() => {
-    if (!silent) playEvent("final");
     setSlamPhase("slam");
     const t1 = window.setTimeout(() => setSlamPhase("linger"), 900);
     const t2 = window.setTimeout(() => setSlamPhase("done"), 2200);
-    const t3 = window.setTimeout(() => { if (!silent) playWagerBed(0.32); }, 2400);
+    const t3 = window.setTimeout(() => {
+      if (!silent) playWagerBed(0.32);
+    }, 2400);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
@@ -59,7 +67,7 @@ export function FinalWagerStage({ players, silent = false }: { players: WagerPla
 
   return (
     <div
-      className={`relative grid h-full grid-cols-2 gap-3 overflow-hidden bg-gradient-to-br from-black via-[oklch(0.12_0.05_280)] to-black p-4 sm:gap-8 sm:p-8 text-white ${slamPhase === "slam" ? "final-slam-shake" : ""}`}
+      className={`studio finale wagering relative grid h-full grid-cols-2 gap-3 overflow-hidden bg-gradient-to-br from-black via-[oklch(0.12_0.05_280)] to-black p-4 sm:gap-8 sm:p-8 text-white ${slamPhase === "slam" ? "final-slam-shake" : ""}`}
     >
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,oklch(0.85_0.18_85/0.18),transparent_60%)]" />
 
@@ -83,7 +91,7 @@ export function FinalWagerStage({ players, silent = false }: { players: WagerPla
             >
               Final
               <br />
-              Round
+              Drop
             </div>
           </div>
         </div>
@@ -100,7 +108,7 @@ export function FinalWagerStage({ players, silent = false }: { players: WagerPla
       {/* Standings */}
       <div className="relative">
         <div className="text-[10px] font-bold uppercase tracking-[0.5em] text-amber-300/90">
-          Standings
+          {top3.length>1 ? (top3[0].score===top3[1].score?"Tied at the top":(top3[0].score-top3[1].score).toLocaleString()+" points separate the top two"):"Standings"}
         </div>
         <div className="mt-4 space-y-3">
           {top3.map((p, i) => (
@@ -115,7 +123,9 @@ export function FinalWagerStage({ players, silent = false }: { players: WagerPla
                 </span>
                 <span className="truncate text-sm font-bold sm:text-lg">{p.nickname}</span>
               </div>
-              <span className="font-mono text-sm font-black sm:text-xl">{p.score.toLocaleString()}</span>
+              <span className="font-mono text-sm font-black sm:text-xl">
+                {p.score.toLocaleString()}
+              </span>
             </div>
           ))}
         </div>
@@ -124,7 +134,7 @@ export function FinalWagerStage({ players, silent = false }: { players: WagerPla
       {/* Status */}
       <div className="relative flex flex-col items-center justify-center text-center">
         <div className="text-xs font-bold uppercase tracking-[0.5em] text-amber-300/90">
-          Place your wager
+          Final Drop · Wager
         </div>
 
         {/* Giant countdown */}
@@ -148,9 +158,14 @@ export function FinalWagerStage({ players, silent = false }: { players: WagerPla
           />
         </div>
 
-        <div role="status" className="mt-5 rounded-xl border border-amber-300/30 bg-black/40 px-4 py-2 text-sm font-bold text-amber-100">
-          <span className="font-mono text-xl text-amber-200">{locked} of {total}</span>
-          {" "}wagers locked
+        <div
+          role="status"
+          className="mt-5 rounded-xl border border-amber-300/30 bg-black/40 px-4 py-2 text-sm font-bold text-amber-100"
+        >
+          <span className="font-mono text-xl text-amber-200">
+            {locked} of {total}
+          </span>{" "}
+          wagers locked
         </div>
       </div>
     </div>
@@ -212,7 +227,7 @@ export function FinalRevealStage({
 
   // Winner crown cue once all rows are revealed AND leader changed
   const allRevealed = revealedCount >= ranked.length && ranked.length > 0;
-  const newLeader = allRevealed && ranked[0] && ranked[0].id !== prevLeaderId;
+  const newLeader = allRevealed && ranked[0] && ranked[0].score!==ranked[1]?.score && ranked[0].id !== prevLeaderId;
   const crownFiredRef = useRef(false);
   useEffect(() => {
     if (newLeader && !crownFiredRef.current) {
@@ -225,9 +240,9 @@ export function FinalRevealStage({
   }, [revealKey]);
 
   return (
-    <div className="relative grid h-full place-items-center overflow-hidden bg-gradient-to-br from-black via-[oklch(0.10_0.05_280)] to-black p-8 text-white">
+    <div className="studio finale relative grid h-full place-items-center overflow-hidden bg-gradient-to-br from-black via-[oklch(0.10_0.05_280)] to-black p-8 text-white">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,oklch(0.85_0.18_85/0.18),transparent_60%)]" />
-      <div className="relative w-full max-w-3xl">
+      <div className="relative w-full max-w-3xl max-h-full overflow-y-auto">
         <div className="text-center">
           <div className="text-xs font-bold uppercase tracking-[0.5em] text-amber-300/90">
             The answer was
@@ -270,6 +285,7 @@ export function FinalRevealStage({
         )}
 
         <div className="mt-8 space-y-2">
+          <div className="booth-verdict" role="status">{allRevealed ? photoFinish(ranked) : stage>=3 ? (ranked.length-revealedCount)+" sealed" : "Wagers sealed"}</div>
           {ranked.map((p, rankIdx) => {
             const revealOrder = ranked.length - 1 - rankIdx;
             const visible = revealedCount > revealOrder;
@@ -317,7 +333,7 @@ function FinalRevealRow({
   const animatedScore = useCountUp(visible ? player.score : prevScore, 700, prevScore);
   const displayScore = visible ? Math.round(animatedScore) : prevScore;
   if (!visible) {
-    return <div className="h-[68px]" aria-hidden />;
+    return <div className="sealed-row" aria-hidden><span>SEALED</span><i/></div>;
   }
   const flash = correct
     ? "final-row-flash border-emerald-400/40"

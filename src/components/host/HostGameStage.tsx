@@ -1,3 +1,7 @@
+import {revealCue} from "@/lib/miles"
+import { useRecording } from "../show/Booth";
+import { RecordMeter } from "../show/Director";
+import { useStandings, sting } from "../show/Director";
 import { toast } from "sonner";
 import { emitDebug } from "@/lib/debug-bus";
 import { readHostGamePlayers } from "@/lib/rooms.functions";
@@ -27,24 +31,21 @@ import { AsymSubmitStage, AsymVoteStage, AsymRevealStage } from "./AsymStages";
 import { computeAsymDeltas } from "@/lib/asymmetry";
 
 import { QuestionStage, DROP_FALL_MS } from "./QuestionStage";
-import { getRoundCallout, type WildcardKind } from "@/lib/round-callouts";
 import { TwitchPanel } from "./TwitchPanel";
-import { AIRoast } from "./AIRoast";
 import { IntroStage } from "./IntroStage";
-import { prepareCountdownVoice } from "@/lib/countdown-voice";
 import { CreditsStage } from "./CreditsStage";
-import { pickLine, pickPersonaLine, speakPersona } from "@/lib/host-persona";
-import { playVoiceUrl, speakAsElf } from "@/lib/elf-voice";
-import { pickExplainer, type Wildcard } from "@/lib/wildcards";
-import { pickAsymExplainer, ASYM_LABELS, ASYM_TAGLINES, type AsymFormat } from "@/lib/asymmetry";
+import { cancelElfSpeech, playVoiceUrl } from "@/lib/elf-voice";
+import { ASYM_LABELS, ASYM_TAGLINES, type AsymFormat } from "@/lib/asymmetry";
 
-import { speakAboutPlayer, setLiveRoomId, resetLiveCap } from "@/lib/persona-live";
-import { useHabitWatcher } from "@/lib/habit-watcher";
 import {
   play,
   playEvent,
+  isMuted,
   playRandomDrop,
   startMusic,
+  stopCreditsMusic,
+  stopWagerBed,
+  playCreditsMusic,
   stopMusic,
   duckMusic,
 } from "@/lib/sound-engine";
@@ -52,10 +53,7 @@ import { playFunnySoundById, preloadFunnyBank } from "@/lib/funny-sounds";
 import { FinalWagerStage, FinalRevealStage } from "./FinalStages";
 import { WinnerSpotlight } from "./WinnerSpotlight";
 import { RoundRecap } from "./RoundRecap";
-import { RoundSplash } from "./RoundSplash";
 import { WildcardBanner } from "./WildcardBanner";
-import { emitAchievement } from "@/lib/achievement-bus";
-import { triggerReplay } from "@/lib/replay-bus";
 
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -153,67 +151,19 @@ export function HostGameStage({ room }: Props) {
   const dropSfxTimersRef = useRef<number[]>([]);
   const endedRef = useRef(false);
   const scoringRetryAt = useRef(0);
-  const announcedJoinsRef = useRef<Set<string>>(new Set());
-
   // Preload the funny-sound bank once so the first wrong drop is instant.
   useEffect(() => {
     preloadFunnyBank();
   }, []);
 
-  // When new (non-audience) players join, queue an announcer line that names
-  // them, drops a quip, then plays each player's assigned funny noise.
-  // Batches 1–3 names; 4+ collapses to "and N more".
-  const joinQueueRef = useRef<Array<{ name: string; sound: string | null; key: string }>>([]);
-  const joinDrainingRef = useRef(false);
   const phase = state?.phase;
+  const previous = useStandings(phase, players);
   useEffect(() => {
-    if (!phase) return;
-    for (const p of players) {
-      if (p.is_audience) continue;
-      const key = p.session_id ?? p.id;
-      if (!key || announcedJoinsRef.current.has(key)) continue;
-      announcedJoinsRef.current.add(key);
-      if (phase === "intro") continue;
-      joinQueueRef.current.push({ name: p.nickname, sound: p.funny_sound_id, key });
-    }
-    if (joinQueueRef.current.length === 0 || joinDrainingRef.current) return;
-    joinDrainingRef.current = true;
-    void (async () => {
-      const { speakAsElf } = await import("@/lib/elf-voice");
-      const { pickQuip } = await import("@/lib/join-banter");
-      // small debounce so simultaneous joins batch
-      await new Promise((r) => setTimeout(r, 600));
-      while (joinQueueRef.current.length > 0) {
-        const batch = joinQueueRef.current.splice(0, Math.min(joinQueueRef.current.length, 8));
-        const named = batch.slice(0, 3);
-        const overflow = batch.length - named.length;
-        let line: string;
-        if (named.length === 1) {
-          line = `Welcome, ${named[0].name}! ${pickQuip(named[0].key)}`;
-        } else if (named.length === 2) {
-          line = `Welcome ${named[0].name} and ${named[1].name}!`;
-        } else {
-          line = `Welcome ${named[0].name}, ${named[1].name}, and ${named[2].name}${
-            overflow > 0 ? ` — and ${overflow} more!` : "!"
-          }`;
-        }
-        duckMusic(true);
-        try {
-          await speakAsElf(line, { preset: "hype", interrupt: false });
-        } catch {
-          /* silent */
-        }
-        duckMusic(false);
-        // Play each named player's signature noise back-to-back
-        for (const m of named) {
-          playFunnySoundById(m.sound, m.key);
-          await new Promise((r) => setTimeout(r, 550));
-        }
-      }
-      joinDrainingRef.current = false;
-    })();
-  }, [players, phase]);
-
+    if (phase === "leaderboard") return playEvent("leaderboard");
+    if (phase === "question" && state?.wildcard) return sting("rise");
+    if (phase === "ended") return sting("champ");
+    if (phase === "final_intro") return playEvent("final");
+  }, [phase, state?.wildcard]);
   const nextQuestionFn = useServerFn(nextQuestion);
   const finishAsymIntroFn = useServerFn(finishAsymIntro);
   const startAsymRoundFn = useServerFn(startAsymRound);
@@ -230,33 +180,6 @@ export function HostGameStage({ room }: Props) {
   const resolveSuddenDeathFn = useServerFn(resolveSuddenDeath);
   const scoreFinalRoundFn = useServerFn(scoreFinalRound);
 
-  // Load pre-baked persona pack URLs into the Elf voice cache once on mount,
-  // and register this room so the server-side per-game ElevenLabs cap counter
-  // charges the right game.
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const [{ getPersonaCacheMap }, { initPersonaCache, setActiveRoomId }] = await Promise.all([
-          import("@/lib/announcer.functions"),
-          import("@/lib/elf-voice"),
-        ]);
-        setActiveRoomId(room.id, room.hostSessionId);
-        setLiveRoomId(room.id, room.hostSessionId);
-        resetLiveCap(room.id);
-        const res = await getPersonaCacheMap();
-        if (!cancelled && res?.map) initPersonaCache(res.map);
-      } catch {
-        /* silent — falls back to live TTS */
-      }
-    })();
-    return () => {
-      cancelled = true;
-      setLiveRoomId(null);
-      void import("@/lib/elf-voice").then(({ setActiveRoomId }) => setActiveRoomId(null));
-    };
-  }, [room.id]);
-
   // Fetch room + players, subscribe to realtime
   useEffect(() => {
     let cancelled = false;
@@ -266,7 +189,7 @@ export function HostGameStage({ room }: Props) {
       const { data: r } = await supabase
         .from("rooms")
         .select(
-          "id, room_code, phase, current_question_id, current_question_text, current_question_tts_url, current_explanation_tts_url, current_answers, current_correct_index, current_explanation, current_category, question_started_at, question_duration_ms, dropped_indexes, wildcard, round_number, sudden_death_session_ids, asym_format, asym_prompt, asym_slot_index, asym_source_session_id, asym_submissions, asym_votes, asym_phase_ends_at, glitch_active_until",
+          "id, room_code, phase, current_question_id, current_question_text, current_media_url, current_media_type, current_question_tts_url, current_explanation_tts_url, current_answers, current_correct_index, current_explanation, current_category, question_started_at, question_duration_ms, dropped_indexes, wildcard, round_number, sudden_death_session_ids, asym_format, asym_prompt, asym_slot_index, asym_source_session_id, asym_submissions, asym_votes, asym_phase_ends_at, glitch_active_until",
         )
         .eq("id", room.id)
         .maybeSingle();
@@ -275,12 +198,6 @@ export function HostGameStage({ room }: Props) {
         data: { roomId: room.id, hostSessionId: room.hostSessionId },
       });
       if (!cancelled && ps) {
-        // Mark pre-existing players as already-announced so the host page
-        // doesn't honk for every player on a refresh / mid-game open.
-        for (const p of ps as Player[]) {
-          const key = (p as Player).session_id ?? (p as Player).id;
-          if (key) announcedJoinsRef.current.add(key);
-        }
         setPlayers(ps as Player[]);
       }
     };
@@ -318,7 +235,7 @@ export function HostGameStage({ room }: Props) {
       void supabase.removeChannel(channel);
       window.clearInterval(tick);
     };
-  }, [room.id]);
+  }, [room.id, room.hostSessionId]);
 
   // Reset orchestrator refs on each new question
   useEffect(() => {
@@ -335,178 +252,69 @@ export function HostGameStage({ room }: Props) {
     };
   }, []);
 
-  // Play The Elf reading the question whenever a new one lands
-  const questionTtsAudioRef = useRef<HTMLAudioElement | null>(null);
-  const lastPlayedQuestionIdRef = useRef<string | null>(null);
-  // Resolves when the mid-round "Question N" callout finishes so the question
-  // read can wait for it instead of trampling/being delayed by it.
-  const calloutDoneRef = useRef<Promise<unknown>>(Promise.resolve());
+  // The existing question and explanation recordings remain optional. Always
+  // resolve the reveal latch, including on skip, muted output or media failure.
+  const [reading, setReading] = useState(false);
+  const [track, setTrack] = useState<HTMLAudioElement | null>(null);
+  const readId = state?.current_question_id;
+  const explanation = phase === "reveal" || phase === "final_reveal";
+  const readUrl = explanation
+    ? state?.current_explanation_tts_url
+    : phase === "question" || phase === "final_question"
+      ? state?.current_question_tts_url
+      : null;
+  const stopRead = useRef<() => void>(() => {});
   useEffect(() => {
-    const qid = state?.current_question_id ?? null;
-    const url = state?.current_question_tts_url ?? null;
-    const phase = state?.phase;
-    const wildcard = state?.wildcard ?? null;
-    const startedAt = state?.question_started_at;
-    if ((!wildcard && !url) || !startedAt || (phase !== "question" && phase !== "final_question")) {
-      return;
+    if (!readId || !readUrl) return;
+    let active = true;
+    if (explanation) {
+      resetExplanationFor(readId);
+      markExplanationExpected(readId);
     }
-    const key = `${qid ?? ""}:${startedAt}`;
-    if (lastPlayedQuestionIdRef.current === key) return;
-    lastPlayedQuestionIdRef.current = key;
-
-    // Stop any previous question read
-    if (questionTtsAudioRef.current) {
-      try {
-        questionTtsAudioRef.current.pause();
-      } catch {
-        /* ignore */
-      }
-      questionTtsAudioRef.current = null;
-    }
-
-    // Fire the read at the moment the question text is on screen
-    // (matches QuestionStage's intro: text appears ~2s after this effect runs),
-    // then wait briefly for the round callout to finish so they don't overlap.
-    const VISIBLE_AT_MS = 2000;
-    const CALLOUT_GRACE_MS = 1200;
-
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      if (cancelled) return;
-      try {
-        await Promise.race([
-          calloutDoneRef.current,
-          new Promise((r) => window.setTimeout(r, CALLOUT_GRACE_MS)),
-        ]);
-      } catch {
-        /* ignore */
-      }
-      if (cancelled) return;
-      // Wildcard rounds: announce the rules first, THEN read the question.
-      // Both go through the elf-voice FIFO queue so playback sequences cleanly.
-      if (wildcard) {
-        const explainer = pickExplainer(wildcard as Wildcard);
-        if (explainer) {
-          void speakAsElf(explainer, {
-            preset: "hype",
-            interrupt: false,
-            deadline: Date.parse(startedAt) - 1500,
-          });
+    const finish = () => {
+      if (!active) return;
+      active = false;
+      setReading(false);
+      setTrack(null);
+      duckMusic(false);
+      if (explanation) markExplanationEnded(readId);
+    };
+    const timer = window.setTimeout(
+      () => {
+        if (isMuted()) {
+          finish();
+          return;
         }
-      }
-      if (!url) return;
-      void playVoiceUrl(url, {
-        interrupt: false,
-        priority: 1, // host question read — never let a P2 roast preempt
-        onStart: () => duckMusic(true),
-        onEnd: () => duckMusic(false),
-      });
-      questionTtsAudioRef.current = null;
-    }, VISIBLE_AT_MS);
-
-    return () => {
-      cancelled = true;
+        setReading(true);
+        void playVoiceUrl(readUrl, {
+          priority: 1,
+          onStart: (audio) => {
+            if (active) {
+              setTrack(audio);
+              duckMusic(true);
+              if (explanation) markExplanationStarted(readId);
+            }
+          },
+          onEnd: finish,
+        }).then(finish, finish);
+      },
+      explanation ? 2400 : 2000,
+    );
+    const stop = () => {
       window.clearTimeout(timer);
-    };
-  }, [
-    state?.current_question_id,
-    state?.current_question_tts_url,
-    state?.phase,
-    state?.question_started_at,
-    state?.wildcard,
-  ]);
-
-  // Stop any lingering question read when leaving question phases
-  useEffect(() => {
-    return () => {
-      if (questionTtsAudioRef.current) {
-        try {
-          questionTtsAudioRef.current.pause();
-        } catch {
-          /* ignore */
-        }
-        questionTtsAudioRef.current = null;
+      if (active) {
+        cancelElfSpeech();
+        finish();
       }
     };
-  }, []);
-
-  // Play The Elf reading the "Did you know?" explanation once the full-screen
-  // reveal card appears (~2.2s after reveal phase starts, matching QuestionStage).
-  const explanationTtsAudioRef = useRef<HTMLAudioElement | null>(null);
-  const lastPlayedExplanationIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    const qid = state?.current_question_id ?? null;
-    const url = state?.current_explanation_tts_url ?? null;
-    const phase = state?.phase;
-    if (!qid || !url || (phase !== "reveal" && phase !== "final_reveal")) return;
-    if (lastPlayedExplanationIdRef.current === qid) return;
-    lastPlayedExplanationIdRef.current = qid;
-
-    // Tell the reveal auto-advance hook to wait for us.
-    resetExplanationFor(qid);
-    markExplanationExpected(qid);
-
-    // Stop any previous explanation read
-    if (explanationTtsAudioRef.current) {
-      try {
-        explanationTtsAudioRef.current.pause();
-      } catch {
-        /* ignore */
-      }
-      explanationTtsAudioRef.current = null;
-    }
-
-    // Fire ~200ms after QuestionStage flips to the fullscreen card (2200ms)
-    // so the announcer voice lands right as the "Did you know?" card settles.
-    const timer = window.setTimeout(() => {
-      // Queue behind any in-flight persona reaction so they don't overlap.
-      void playVoiceUrl(url, {
-        priority: 1, // DYK explanation — game-critical
-        onStart: () => {
-          duckMusic(true);
-          markExplanationStarted(qid);
-        },
-        onEnd: () => {
-          duckMusic(false);
-          markExplanationEnded(qid);
-        },
-      });
-      explanationTtsAudioRef.current = null;
-    }, 2400);
-
-    return () => window.clearTimeout(timer);
-  }, [state?.current_question_id, state?.current_explanation_tts_url, state?.phase]);
-
-  // Reset the "played explanation" gate when we leave reveal so the next
-  // question's explanation can play.
-  useEffect(() => {
-    if (state?.phase !== "reveal" && state?.phase !== "final_reveal") {
-      lastPlayedExplanationIdRef.current = null;
-      resetExplanationFor(null);
-      if (explanationTtsAudioRef.current) {
-        try {
-          explanationTtsAudioRef.current.pause();
-        } catch {
-          /* ignore */
-        }
-        explanationTtsAudioRef.current = null;
-      }
-    }
-  }, [state?.phase]);
-
-  // Stop any lingering explanation read on unmount
-  useEffect(() => {
-    return () => {
-      if (explanationTtsAudioRef.current) {
-        try {
-          explanationTtsAudioRef.current.pause();
-        } catch {
-          /* ignore */
-        }
-        explanationTtsAudioRef.current = null;
-      }
-    };
-  }, []);
+    stopRead.current = stop;
+    return stop;
+  }, [readId, readUrl, explanation, phase]);
+  const skipRead = reading ? (
+    <button className="skip-read" onClick={() => stopRead.current()}>
+      {track && <RecordMeter audio={track} />}Skip narration ›
+    </button>
+  ) : null;
 
   // Orchestrator: schedule drops and end based on elapsed
   useEffect(() => {
@@ -578,7 +386,6 @@ export function HostGameStage({ room }: Props) {
     const lastDropElapsed = DROP_AT_ELAPSED_S[DROP_AT_ELAPSED_S.length - 1];
     const elapsedSinceLastDropMs = (elapsedS - lastDropElapsed) * 1000;
     const finalHoldDone = allDropsScheduled && elapsedSinceLastDropMs >= FINAL_HOLD_MS;
-    const livePlayers = players.filter((p) => !p.is_audience);
 
     if ((remainingS <= 0 || finalHoldDone) && !endedRef.current && now >= scoringRetryAt.current) {
       endedRef.current = true;
@@ -588,8 +395,6 @@ export function HostGameStage({ room }: Props) {
         .then((result) => {
           if (!result.ok && !result.alreadyScored) throw new Error("Scoring did not finish");
           toast.dismiss("game-scoring");
-          const correct = livePlayers.some((p) => p.current_answer === state.current_correct_index);
-          playEvent(correct ? "correct" : "wrong");
         })
         .catch(() => {
           scoringRetryAt.current = Date.now() + 2500;
@@ -599,89 +404,24 @@ export function HostGameStage({ room }: Props) {
     }
   }, [state, now, players, dropWrongFn, endQuestionFn, room.roomCode, room.hostSessionId]);
 
-  // Audio Queue Manager — situational player-habit callouts (P2, deadline = ends_at)
-  useHabitWatcher(players, state ?? null);
-
-  // Tense music during question, lobby during lobby
-  const ambienceHandedRef = useRef(false);
-  const playedOnceRef = useRef(false);
-  const currentPhaseRef = useRef<string | null>(null);
-  const introBedTimerRef = useRef<number | null>(null);
+  // Phase changes own the bed. Portrait clips duck it on actual playback.
+  useEffect(
+    () => () => {
+      stopMusic(true);
+      stopCreditsMusic(0);
+      stopWagerBed(0);
+    },
+    [],
+  );
   useEffect(() => {
     if (!state) return;
-    currentPhaseRef.current = state.phase;
-    // Mark "this room has played a game" the first time we leave lobby.
-    if (state.phase !== "lobby") {
-      playedOnceRef.current = true;
-    }
-    // On first transition out of "lobby", climax the crowd ambience
-    // and hand off to the existing game-show music.
-    if (state.phase !== "lobby" && !ambienceHandedRef.current) {
-      ambienceHandedRef.current = true;
-      void import("@/lib/ambience-engine").then((m) => {
-        if (currentPhaseRef.current === "intro") m.stopAllAmbience();
-        else m.climaxAndHandoff();
-      });
-      // The cymbal swell from climaxAndHandoff masks any music started in
-      // the same tick. Let it clear before starting the final-intro bed.
-      if (state.phase === "final_intro") {
-        if (introBedTimerRef.current !== null) {
-          window.clearTimeout(introBedTimerRef.current);
-        }
-        introBedTimerRef.current = window.setTimeout(() => {
-          introBedTimerRef.current = null;
-          const p = currentPhaseRef.current;
-          // Only start if we're still in a music-friendly phase (haven't
-          // jumped to question/reveal during the delay).
-          if (p === "final_intro" || p === "lobby" || p === "leaderboard") {
-            if (p === "final_intro") startMusic("tense", 520);
-            else startMusic("lobby", 600);
-          }
-        }, 850);
-        return;
-      }
-    } else if (state.phase === "lobby" && ambienceHandedRef.current) {
-      // Returning to lobby (play again) — silent beat, then re-arm.
-      ambienceHandedRef.current = false;
-      // Hard cancel any in-flight TTS so credits/persona doesn't talk over
-      // the replay lobby. Mark the next lobby pass as a "replay lobby" so
-      // the announcer banter in /host stays quiet.
-      try {
-        const w = window as unknown as { __btdReplayLobby?: boolean };
-        w.__btdReplayLobby = true;
-      } catch {
-        /* ignore */
-      }
-
-      void import("@/lib/elf-voice").then((m) => m.cancelElfSpeech());
-      // Reset per-game callout latches so a fresh game still welcomes players.
-      welcomeFiredRef.current = false;
-      // finalShowdownFiredRef removed — FinalIntroStage owns the reveal now.
-      lastRoundStingKeyRef.current = "";
-      // Silent beat, then ambience back.
-      stopMusic();
-      window.setTimeout(() => {
-        void import("@/lib/ambience-engine").then((m) => {
-          m.resetAmbience();
-          m.startCrowd();
-        });
-        startMusic("lobby", 1200);
-      }, 600);
-      // Skip the immediate startMusic below — the timeout handles it.
-      return;
-    }
-    // If a scheduled intro-bed start is pending and we've moved past intro,
-    // cancel it so we don't bring the bed back during question/reveal.
-    if (
-      introBedTimerRef.current !== null &&
-      state.phase !== "final_intro" &&
-      state.phase !== "lobby" &&
-      state.phase !== "leaderboard"
-    ) {
-      window.clearTimeout(introBedTimerRef.current);
-      introBedTimerRef.current = null;
-    }
-    if (state.phase === "question") {
+    if (state.phase === "asym_submit" || state.phase === "asym_intro") {
+      startMusic("lobby");
+    } else if (state.phase === "asym_vote") {
+      startMusic("tense", 760);
+    } else if (state.phase === "asym_reveal") {
+      stopMusic(true);
+    } else if (state.phase === "question") {
       startMusic("tense", 380);
       void import("@/lib/sound-engine").then((m) => m.stopWagerBed(400));
     } else if (state.phase === "final_question") {
@@ -699,461 +439,10 @@ export function HostGameStage({ room }: Props) {
       void import("@/lib/sound-engine").then((m) => m.stopWagerBed(400));
     } else if (state.phase === "final_intro" || state.phase === "final_wager")
       startMusic("tense", 520);
-    else if (state.phase === "ended") {
-      // Celebratory bed under WinnerSpotlight; credits phase will duck it to 0.22.
-      void import("@/lib/sound-engine").then((m) => {
-        m.stopWagerBed(400);
-        m.playCreditsMusic(0.42);
-      });
-    } else if (state.phase === "credits") {
-      // CreditsStage starts its own playCreditsMusic(0.22); don't fight it.
-    } else stopMusic();
-
-    // Pause ember particles during active question phases — the screen is
-    // already busy with tile animations + timer, and particles aren't visible
-    // anyway. Frees up paint budget on low-end phones.
-    const heavyPhase = state.phase === "question" || state.phase === "final_question";
-    void import("@/components/ThemeParticles").then(({ setThemeParticlesEnabled }) =>
-      setThemeParticlesEnabled(!heavyPhase),
-    );
+    else if (state.phase === "ended" || state.phase === "credits")
+      playCreditsMusic(state.phase === "ended" ? 0.34 : 0.22);
+    else stopMusic();
   }, [state?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Round intro sting + voice — only when transitioning INTO question phase
-  // from a non-question phase. The pre-baked "round_intro" voice clip
-  // literally says "New round." so only play it on true round openers
-  // (Q1/6/11/16). All other questions get just a neutral whoosh + the
-  // mid-round "Question N" callout.
-  // Keyed by question identity (not just round_number) so realtime remounts
-  // don't re-fire the same callout when the counter hasn't actually changed.
-  const lastRoundStingKeyRef = useRef<string>("");
-  const prevPhaseRef = useRef<string>("");
-  useEffect(() => {
-    if (!state) return;
-    const q = state.round_number ?? 0;
-    const prev = prevPhaseRef.current;
-    prevPhaseRef.current = state.phase;
-    const enteringFromBreak =
-      prev === "lobby" || prev === "leaderboard" || prev === "reveal" || prev === "";
-    const key = `${q}|${state.current_question_id ?? ""}`;
-    if (
-      state.phase === "question" &&
-      q > 0 &&
-      key !== lastRoundStingKeyRef.current &&
-      enteringFromBreak
-    ) {
-      lastRoundStingKeyRef.current = key;
-      const qInRound = ((q - 1) % 5) + 1;
-      const isRoundOpener = qInRound === 1; // Q1, Q6, Q11, Q16
-      if (isRoundOpener) {
-        playEvent("round_intro");
-      } else {
-        play("whoosh");
-      }
-      const text = getRoundCallout({
-        questionNumber: q,
-        wildcard: (state.wildcard ?? null) as WildcardKind | null,
-      });
-      if (text) {
-        duckMusic(true);
-        calloutDoneRef.current = import("@/lib/elf-voice")
-          .then(({ speakAsElf }) => speakAsElf(text, { preset: "hype" }))
-          .finally(() => duckMusic(false));
-      }
-    }
-  }, [state?.phase, state?.round_number, state?.current_question_id]);
-
-  // Phase-driven event stings
-  const lastPhaseStingRef = useRef<string>("");
-  useEffect(() => {
-    if (!state) return;
-    const key = `${state.phase}`;
-    if (lastPhaseStingRef.current === key) return;
-    lastPhaseStingRef.current = key;
-    if (state.phase === "leaderboard") playEvent("leaderboard");
-    else if (state.phase === "final_intro") {
-      playEvent("final");
-      // FinalIntroStage owns the per-place announcer beats; just play the sting.
-    } else if (state.phase === "ended") {
-      playEvent("victory");
-      const t1 = window.setTimeout(() => play("whoosh"), 1800);
-      const t2 = window.setTimeout(() => playEvent("victory"), 3500);
-      return () => {
-        window.clearTimeout(t1);
-        window.clearTimeout(t2);
-      };
-    }
-  }, [state?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Persona reactions on reveal — keyed off question id so a new line fires
-  // every reveal (the phase-sting ref above only fires on phase transitions).
-  const lastRevealReactionRef = useRef<string>("");
-  useEffect(() => {
-    if (!state || state.phase !== "reveal") return;
-    const qid = state.current_question_id;
-    if (!qid || lastRevealReactionRef.current === qid) return;
-    lastRevealReactionRef.current = qid;
-    const correctIdx = state.current_correct_index;
-    if (correctIdx === null) return;
-    const live = players.filter((p) => !p.is_audience && p.current_answer !== null);
-    if (live.length === 0) return;
-    const right = live.filter((p) => p.current_answer === correctIdx).length;
-    const wrong = live.length - right;
-    let moment: "all_correct" | "all_wrong" | "split_correct";
-    if (right === live.length) moment = "all_correct";
-    else if (wrong === live.length) moment = "all_wrong";
-    else moment = "split_correct";
-    // Streak hype takes priority over the generic reaction when someone is on ≥3.
-    const topStreaker = [...players]
-      .filter((p) => !p.is_audience && p.current_answer === correctIdx)
-      .sort((a, b) => (b.streak_count ?? 0) - (a.streak_count ?? 0))[0];
-    const hasStreak = topStreaker && (topStreaker.streak_count ?? 0) >= 3;
-    // Small delay so the line lands after the reveal sting, not on top of it.
-    const id = window.setTimeout(() => {
-      if (hasStreak && topStreaker) {
-        void speakAboutPlayer({
-          nickname: topStreaker.nickname,
-          moment: "streak",
-          streak: topStreaker.streak_count ?? 3,
-        });
-      } else {
-        const picked = pickPersonaLine(moment, qid);
-        void speakPersona(picked.text, { voice: picked.voice });
-      }
-    }, 900);
-    // Perfect-round achievement: everyone answered correctly.
-    if (moment === "all_correct" && live.length >= 2) {
-      emitAchievement({
-        kicker: "Perfect Round",
-        title: "Everyone nailed it",
-        subtitle: `${live.length}/${live.length} correct`,
-        icon: "🎯",
-        tone: "emerald",
-        dedupe: `perfect-${qid}`,
-      });
-    }
-    // Total whiff is its own visual beat.
-    if (moment === "all_wrong" && live.length >= 3) {
-      emitAchievement({
-        kicker: "Total Whiff",
-        title: "Nobody got it",
-        subtitle: `0/${live.length} correct`,
-        icon: "💀",
-        tone: "rose",
-        ttl: 2400,
-        dedupe: `whiff-${qid}`,
-      });
-    }
-    return () => window.clearTimeout(id);
-  }, [state?.phase, state?.current_question_id, state?.current_correct_index, players]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ── Capture wrong picks per question so CreditsStage can show the
-  // "Funniest Moments" wall of actual dumb answers people locked in.
-  // Pure in-memory; lost on refresh (acceptable — credits runs same session).
-  const wrongPicksRef = useRef<WrongPick[]>([]);
-  const wrongPicksSeenRef = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    if (!state) return;
-    const isFinal = state.phase === "final_reveal";
-    const isReveal = state.phase === "reveal";
-    if (!isReveal && !isFinal) return;
-    const qid = state.current_question_id;
-    const correctIdx = state.current_correct_index;
-    const answers = state.current_answers;
-    if (!qid || correctIdx === null || !answers) return;
-    const key = `${isFinal ? "F" : "R"}:${qid}`;
-    if (wrongPicksSeenRef.current.has(key)) return;
-    wrongPicksSeenRef.current.add(key);
-    const picks = players
-      .filter((p) => !p.is_audience)
-      .map((p) => {
-        const pickedIdx = isFinal ? p.final_answer : p.current_answer;
-        if (pickedIdx === null || pickedIdx === undefined) return null;
-        if (pickedIdx === correctIdx) return null;
-        const pickedText = answers[pickedIdx];
-        if (!pickedText) return null;
-        return { sessionId: p.session_id, nickname: p.nickname, pickedText };
-      })
-      .filter((x): x is { sessionId: string; nickname: string; pickedText: string } => x !== null);
-    if (picks.length === 0) return;
-    wrongPicksRef.current = [
-      ...wrongPicksRef.current,
-      {
-        questionId: qid,
-        questionText: state.current_question_text ?? "",
-        correctText: answers[correctIdx] ?? "",
-        picks,
-      },
-    ];
-  }, [state?.phase, state?.current_question_id, state?.current_correct_index, players]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ── Per-round name rotation so we don't just shout the fastest finger every Q
-  const SLOTS = [
-    "first_blood",
-    "last_to_lock",
-    "first_blood",
-    "random_jab",
-    "last_to_lock",
-  ] as const;
-  type Slot = (typeof SLOTS)[number];
-  const rotationSlot = (q: number): Slot => SLOTS[(((q - 1) % 5) + 5) % 5];
-
-  // Tracks which sessions already got a personalized line this round (clears
-  // each new round) and all-game (preference signal for random_jab).
-  const mentionedThisRoundRef = useRef<{ round: number; ids: Set<string> }>({
-    round: 0,
-    ids: new Set(),
-  });
-  const mentionedThisGameRef = useRef<Set<string>>(new Set());
-  const markMentioned = (sessionId: string, q: number) => {
-    const roundIdx = Math.ceil(Math.max(1, q) / 5);
-    if (mentionedThisRoundRef.current.round !== roundIdx) {
-      mentionedThisRoundRef.current = { round: roundIdx, ids: new Set() };
-    }
-    mentionedThisRoundRef.current.ids.add(sessionId);
-    mentionedThisGameRef.current.add(sessionId);
-  };
-
-  // First-blood: fastest correct lock — only when the rotation slot calls for it.
-  const firstBloodFiredRef = useRef<string>("");
-  useEffect(() => {
-    if (!state || state.phase !== "question") return;
-    const qid = state.current_question_id;
-    const correctIdx = state.current_correct_index;
-    const q = state.round_number ?? 0;
-    if (!qid || correctIdx === null) return;
-    if (firstBloodFiredRef.current === qid) return;
-    if (rotationSlot(q) !== "first_blood") return;
-    const firstCorrect = players
-      .filter(
-        (p) => !p.is_audience && p.current_answer === correctIdx && p.current_answer_locked_at,
-      )
-      .sort((a, b) => {
-        const ta = new Date(a.current_answer_locked_at!).getTime();
-        const tb = new Date(b.current_answer_locked_at!).getTime();
-        return ta - tb;
-      })[0];
-    if (!firstCorrect) return;
-    firstBloodFiredRef.current = qid;
-    markMentioned(firstCorrect.session_id, q);
-    void speakAboutPlayer({ nickname: firstCorrect.nickname, moment: "first_blood" });
-  }, [
-    state?.phase,
-    state?.current_question_id,
-    state?.current_correct_index,
-    state?.round_number,
-    players,
-  ]);
-
-  // Reveal-time personalized callouts: elimination (priority), last_to_lock, random_jab.
-  // Fires AFTER the reveal-reaction line so they sequence cleanly through the shared voice queue.
-  const revealCalloutFiredRef = useRef<string>("");
-  useEffect(() => {
-    if (!state || state.phase !== "reveal") return;
-    const qid = state.current_question_id;
-    const correctIdx = state.current_correct_index;
-    const q = state.round_number ?? 0;
-    if (!qid || correctIdx === null) return;
-    if (revealCalloutFiredRef.current === qid) return;
-    const live = players.filter((p) => !p.is_audience);
-    if (live.length === 0) return;
-
-    // 1) Elimination override: a player who was on a 2+ streak just locked wrong.
-    const brokenStreaker = live
-      .filter(
-        (p) =>
-          p.current_answer !== null &&
-          p.current_answer !== correctIdx &&
-          (p.streak_count ?? 0) >= 2,
-      )
-      .sort((a, b) => (b.streak_count ?? 0) - (a.streak_count ?? 0))[0];
-
-    let pick: {
-      nickname: string;
-      sessionId: string;
-      moment: "elimination" | "last_to_lock" | "random_jab";
-    } | null = null;
-
-    if (brokenStreaker) {
-      pick = {
-        nickname: brokenStreaker.nickname,
-        sessionId: brokenStreaker.session_id,
-        moment: "elimination",
-      };
-    } else if (rotationSlot(q) === "last_to_lock") {
-      // Latest lock among everyone who actually answered (correct or wrong).
-      const answered = live.filter((p) => p.current_answer_locked_at);
-      const lastP = [...answered].sort((a, b) => {
-        const ta = new Date(a.current_answer_locked_at!).getTime();
-        const tb = new Date(b.current_answer_locked_at!).getTime();
-        return tb - ta;
-      })[0];
-      if (lastP) {
-        pick = { nickname: lastP.nickname, sessionId: lastP.session_id, moment: "last_to_lock" };
-      }
-    } else if (rotationSlot(q) === "random_jab") {
-      // Prefer a player NOT yet mentioned this game; fall back to this-round set.
-      const game = mentionedThisGameRef.current;
-      const roundSet = mentionedThisRoundRef.current.ids;
-      const candidates = live.filter((p) => !game.has(p.session_id));
-      const pool =
-        candidates.length > 0 ? candidates : live.filter((p) => !roundSet.has(p.session_id));
-      const finalPool = pool.length > 0 ? pool : live;
-      const seed = (qid.length * 17 + q * 31) >>> 0;
-      const chosen = finalPool[seed % finalPool.length];
-      if (chosen) {
-        pick = { nickname: chosen.nickname, sessionId: chosen.session_id, moment: "random_jab" };
-      }
-    }
-
-    if (!pick) return;
-    revealCalloutFiredRef.current = qid;
-    markMentioned(pick.sessionId, q);
-    // 1800ms — lands after the 900ms reaction line and its ~0.8s playback.
-    const id = window.setTimeout(() => {
-      void speakAboutPlayer({ nickname: pick!.nickname, moment: pick!.moment });
-    }, 1800);
-    return () => window.clearTimeout(id);
-  }, [
-    state?.phase,
-    state?.current_question_id,
-    state?.current_correct_index,
-    state?.round_number,
-    players,
-  ]);
-
-  // Leader-changed: when leaderboard phase opens, compare top scorer to prior round.
-  const lastLeaderRef = useRef<string | null>(null);
-  const leaderAnnouncedForRoundRef = useRef<number>(0);
-  // Track per-player rank from prior leaderboard for comeback detection.
-  const prevRankBySessionRef = useRef<Map<string, number>>(new Map());
-  const comebackFiredForRoundRef = useRef<number>(0);
-  // Track round-recap MVP firing per round number.
-  const roundRecapFiredForRoundRef = useRef<number>(0);
-
-  useEffect(() => {
-    if (!state || state.phase !== "leaderboard") return;
-    const round = state.round_number ?? 0;
-    if (leaderAnnouncedForRoundRef.current === round) return;
-
-    const ranked = [...players]
-      .filter((p) => !p.is_audience)
-      .sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
-    const top = ranked[0];
-    if (!top) return;
-    leaderAnnouncedForRoundRef.current = round;
-
-    // ── Leader change announcement (skip round 1) ──
-    if (round >= 2) {
-      const prev = lastLeaderRef.current;
-      if (prev && prev !== top.session_id) {
-        const id = window.setTimeout(() => {
-          void speakAboutPlayer({
-            nickname: top.nickname,
-            moment: "leader_changed",
-            roundNumber: round,
-          });
-        }, 1200);
-        // best-effort, no cleanup needed beyond setting refs
-        void id;
-        // Auto instant-replay graphic on late-game leader swap.
-        if (round >= 3) {
-          window.setTimeout(() => {
-            triggerReplay({
-              caption: `New #1 — ${top.nickname}`,
-              dedupe: `leader-replay-${round}`,
-            });
-          }, 600);
-        }
-      }
-    }
-    lastLeaderRef.current = top.session_id;
-
-    if (round >= 1 && roundRecapFiredForRoundRef.current !== round) {
-      roundRecapFiredForRoundRef.current = round;
-    }
-
-    // ── Comeback: player who climbed 3+ ranks and is now top 3 ──
-    if (round >= 2 && comebackFiredForRoundRef.current !== round) {
-      comebackFiredForRoundRef.current = round;
-      const prevMap = prevRankBySessionRef.current;
-      type ComebackCandidate = { nickname: string; ranksClimbed: number };
-      const candidates: ComebackCandidate[] = [];
-      ranked.slice(0, 3).forEach((p, idx) => {
-        const newRank = idx + 1;
-        const prevRank = prevMap.get(p.session_id);
-        if (prevRank && prevRank - newRank >= 3) {
-          candidates.push({ nickname: p.nickname, ranksClimbed: prevRank - newRank });
-        }
-      });
-      candidates.sort((a, b) => b.ranksClimbed - a.ranksClimbed);
-      const cb = candidates[0];
-      if (cb) {
-        const id = window.setTimeout(() => {
-          void speakAboutPlayer({
-            nickname: cb.nickname,
-            moment: "comeback",
-            ranksClimbed: cb.ranksClimbed,
-          });
-        }, 5400);
-        void id;
-        emitAchievement({
-          kicker: "Comeback",
-          title: `${cb.nickname} climbed ${cb.ranksClimbed} spots`,
-          subtitle: "Back in the top 3",
-          icon: "🚀",
-          tone: "violet",
-          dedupe: `comeback-${cb.nickname}-${round}`,
-        });
-      }
-    }
-
-    // Snapshot ranks for next round's comeback comparison
-    const nextMap = new Map<string, number>();
-    ranked.forEach((p, idx) => nextMap.set(p.session_id, idx + 1));
-    prevRankBySessionRef.current = nextMap;
-  }, [state?.phase, state?.round_number, players]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ── Welcome roll call: fires once on first transition lobby → question ──
-  const welcomeFiredRef = useRef(false);
-  useEffect(() => {
-    if (!state || welcomeFiredRef.current) return;
-    if (state.phase !== "question") return;
-    if ((state.round_number ?? 0) !== 1) return;
-    welcomeFiredRef.current = true;
-    const live = players.filter((p) => !p.is_audience && p.nickname);
-    if (live.length === 0) return;
-    // Pick up to 3 random nicknames
-    const shuffled = [...live].sort(() => Math.random() - 0.5).slice(0, 3);
-    const [first, ...rest] = shuffled.map((p) => p.nickname);
-    // Land it during the question splash, before the question read.
-    const id = window.setTimeout(() => {
-      void speakAboutPlayer({
-        nickname: first,
-        extraNames: rest,
-        moment: "welcome",
-      });
-    }, 400);
-    return () => window.clearTimeout(id);
-  }, [state?.phase, state?.round_number, players]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // FinalIntroStage now owns the top-3 reveal beats; the previous
-  // speakAboutPlayer("final_showdown") block was removed to avoid overlap.
-
-  // ── Winner crowning: fires once on phase → ended ──
-  const winnerFiredRef = useRef(false);
-  useEffect(() => {
-    if (!state || winnerFiredRef.current) return;
-    if (state.phase !== "ended") return;
-    const winner = [...players]
-      .filter((p) => !p.is_audience)
-      .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))[0];
-    if (!winner) return;
-    winnerFiredRef.current = true;
-    const id = window.setTimeout(() => {
-      void speakAboutPlayer({ nickname: winner.nickname, moment: "winner" });
-    }, 1500);
-    return () => window.clearTimeout(id);
-  }, [state?.phase, players]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ─── Final round orchestrator ─────────────────────────────────────────
   // Split into two effects: timer-driven phases (no `now` dep, so setTimeouts
@@ -1436,18 +725,13 @@ export function HostGameStage({ room }: Props) {
     }
   }, [state?.phase, state?.question_started_at, state?.question_duration_ms, now]);
 
-  // ── Asymmetry intro: speak explainer once, then start the submit phase ──
+  // Asymmetry instructions stay on screen until the submission phase.
   const asymAdvancedRef = useRef<string>("");
   useEffect(() => {
     if (state?.phase !== "asym_intro" || !state.asym_format) return;
     const key = `${state.id}-${state.asym_format}-${state.asym_prompt ?? ""}`;
     if (asymAdvancedRef.current === key) return;
     asymAdvancedRef.current = key;
-    const line = pickAsymExplainer(state.asym_format as AsymFormat);
-    if (line) {
-      duckMusic(true);
-      speakAsElf(line, { preset: "hype", interrupt: false }).finally(() => duckMusic(false));
-    }
     const t = window.setTimeout(async () => {
       try {
         await startAsymRoundFn({
@@ -1546,6 +830,16 @@ export function HostGameStage({ room }: Props) {
               />
             </div>
           )}
+        {skipRead}
+        {state.phase === "reveal" &&
+          state.current_correct_index != null &&
+          state.wildcard !== "roast" && (
+            <Reaction
+              key={state.current_question_id}
+              players={livePlayers}
+              answer={state.current_correct_index}
+            />
+          )}
         <QuestionStage
           questionText={state.current_question_text ?? ""}
           answers={state.current_answers ?? EMPTY_ANSWERS}
@@ -1564,10 +858,10 @@ export function HostGameStage({ room }: Props) {
           wildcard={state.wildcard}
         />
 
-        <RoundSplash round={Math.min(4, Math.ceil((state.round_number ?? 1) / 5))} />
-
-        {state.phase === "question" && state.wildcard === "glitch" &&
-          now >= startMs && now < Date.parse(state.glitch_active_until ?? "") && <GlitchOverlay />}
+        {state.phase === "question" &&
+          state.wildcard === "glitch" &&
+          now >= startMs &&
+          now < Date.parse(state.glitch_active_until ?? "") && <GlitchOverlay />}
         {state.phase === "reveal" && (
           <WildcardOutcomeCard
             key={state.question_started_at}
@@ -1584,44 +878,14 @@ export function HostGameStage({ room }: Props) {
   if (state.phase === "asym_intro" && state.asym_format) {
     const fmt = state.asym_format as AsymFormat;
     return (
-      <div className="relative grid h-full place-items-center overflow-hidden bg-black text-white">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,oklch(0.35_0.22_310/0.45),oklch(0.05_0.02_270)_70%)]" />
-        <div className="absolute inset-0 animate-pulse bg-[radial-gradient(circle_at_50%_50%,oklch(0.85_0.20_320/0.18),transparent_60%)]" />
-        <div className="relative max-w-4xl text-center">
-          <div className="animate-fade-in text-xs font-bold uppercase tracking-[0.6em] text-fuchsia-300/90">
-            Special Round
-          </div>
-          <h1
-            className="mt-4 font-display text-[8vw] font-black uppercase leading-none tracking-tight text-transparent [animation:scale-in_0.6s_ease-out]"
-            style={{
-              backgroundImage:
-                "linear-gradient(180deg, oklch(0.97 0.12 320) 0%, oklch(0.70 0.24 310) 100%)",
-              WebkitBackgroundClip: "text",
-              backgroundClip: "text",
-              filter: "drop-shadow(0 8px 40px oklch(0.70 0.24 310 / 0.55))",
-            }}
-          >
-            {ASYM_LABELS[fmt]}
-          </h1>
-          <div className="mx-auto mt-4 h-[3px] w-48 rounded-full bg-gradient-to-r from-transparent via-fuchsia-300 to-transparent" />
-          <p className="mt-6 font-display text-xl font-bold text-fuchsia-100/90">
-            {ASYM_TAGLINES[fmt]}
-          </p>
-          {state.asym_prompt && (
-            <div className="mx-auto mt-10 max-w-3xl rounded-2xl border border-fuchsia-300/20 bg-white/[0.04] px-8 py-6 backdrop-blur">
-              <div className="text-[10px] font-bold uppercase tracking-[0.4em] text-fuchsia-300/80">
-                The Prompt
-              </div>
-              <div className="mt-3 font-display text-3xl font-black text-white">
-                {state.asym_prompt}
-              </div>
-            </div>
-          )}
-          <div className="mt-8 text-[10px] font-semibold uppercase tracking-[0.4em] text-white/40">
-            Submit on your phone…
-          </div>
-        </div>
-      </div>
+      <section className="studio broadcast">
+        <header>
+          After Hours <b>Special round</b>
+        </header>
+        <small>{ASYM_TAGLINES[fmt]}</small>
+        <h1>{ASYM_LABELS[fmt]}</h1>
+        <h2>{state.asym_prompt}</h2>
+      </section>
     );
   }
 
@@ -1672,14 +936,13 @@ export function HostGameStage({ room }: Props) {
     return (
       <CreditsStage
         players={players}
-        wrongPicks={wrongPicksRef.current}
         onPlayAgain={() => {
           // Adult Mode auto-disables when the game ends — host must
           // re-opt-in in /settings/adult before the next game gets spicy.
           void import("@/lib/adult-mode").then((m) => m.clearAdultMode());
-          restartGameFn({
+          return restartGameFn({
             data: { roomCode: room.roomCode, hostSessionId: room.hostSessionId },
-          }).catch(() => {});
+          });
         }}
       />
     );
@@ -1706,7 +969,7 @@ export function HostGameStage({ room }: Props) {
               </div>
             </div>
           )}
-          <AIRoast roomCode={room.roomCode} hostSessionId={room.hostSessionId} />
+
           <button
             data-host-primary="true"
             onClick={() => {
@@ -1721,7 +984,7 @@ export function HostGameStage({ room }: Props) {
             }}
             className="mt-2 rounded-full bg-gradient-to-b from-amber-300 to-amber-500 px-8 py-3 font-display font-bold uppercase tracking-wider text-amber-950 shadow-[0_0_40px_oklch(0.85_0.18_85/0.5)] transition hover:scale-[1.03]"
           >
-            🎬 Roll credits
+            Roll credits
           </button>
         </div>
       </WinnerSpotlight>
@@ -1763,6 +1026,7 @@ export function HostGameStage({ room }: Props) {
         <div className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2 rounded-full bg-amber-400/95 px-4 py-1 text-xs font-black uppercase tracking-[0.25em] text-amber-950 shadow">
           ★ Final question
         </div>
+        {skipRead}
         <QuestionStage
           questionText={state.current_question_text ?? ""}
           answers={state.current_answers ?? EMPTY_ANSWERS}
@@ -1775,6 +1039,7 @@ export function HostGameStage({ room }: Props) {
             ...player,
             current_answer: player.final_answer,
           }))}
+          readSecondsLeft={readSecondsLeft}
           timerScope="final"
           mediaUrl={(state as { current_media_url?: string | null }).current_media_url ?? null}
           mediaType={(state as { current_media_type?: string | null }).current_media_type ?? null}
@@ -1803,6 +1068,7 @@ export function HostGameStage({ room }: Props) {
     const isTie = tied.length > 1;
     return (
       <div className="relative h-full">
+        {skipRead}
         <FinalRevealStage
           correctText={correctText}
           explanation={state.current_explanation}
@@ -1847,6 +1113,7 @@ export function HostGameStage({ room }: Props) {
         <div className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2 rounded-full bg-rose-500/95 px-5 py-1.5 text-xs font-black uppercase tracking-[0.3em] text-white shadow animate-pulse">
           ⚔ Sudden Death · {cohortPlayers.map((p) => p.nickname).join(" vs ")}
         </div>
+        {skipRead}
         <QuestionStage
           questionText={state.current_question_text ?? ""}
           answers={state.current_answers ?? ["", "", "", ""]}
@@ -1855,6 +1122,7 @@ export function HostGameStage({ room }: Props) {
           secondsLeft={remainingS}
           totalS={state.question_duration_ms / 1000}
           phase="question"
+          readSecondsLeft={readSecondsLeft}
           players={cohortPlayers}
           mediaUrl={null}
           mediaType={null}
@@ -1869,6 +1137,7 @@ export function HostGameStage({ room }: Props) {
     return (
       <RoundRecap
         key={`${room.id}-${completedQuestionNumber}`}
+        previous={previous}
         players={livePlayers}
         roundNumber={getCompletedRoundNumber(completedQuestionNumber)}
         isFinal={isFinal}
@@ -1894,17 +1163,13 @@ export function HostGameStage({ room }: Props) {
           <button
             data-host-primary="true"
             onClick={() => {
-              void prepareCountdownVoice({ roomId: room.id, hostSessionId: room.hostSessionId })
-                .then(() =>
-                  setPhaseFn({
-                    data: {
-                      roomCode: room.roomCode,
-                      hostSessionId: room.hostSessionId,
-                      phase: "intro",
-                    },
-                  }),
-                )
-                .catch(() => {});
+              void setPhaseFn({
+                data: {
+                  roomCode: room.roomCode,
+                  hostSessionId: room.hostSessionId,
+                  phase: "intro",
+                },
+              }).catch(() => {});
             }}
             className="rounded-full bg-gradient-to-b from-amber-300 to-amber-500 px-10 py-5 font-display text-xl font-black uppercase tracking-wider text-amber-950 shadow-[0_0_50px_oklch(0.85_0.18_85/0.55)] transition hover:scale-[1.03]"
           >
@@ -2089,4 +1354,45 @@ export function useRevealAutoAdvance(
     setPhaseFn,
     nextQuestionFn,
   ]);
+}
+
+// Give the server's reveal snapshot a beat to settle. The explanation owns
+// the mic at 2400 ms, even if a late clip is still downloading.
+function Reaction({ players, answer }: { players: Player[]; answer: number }) {
+  const [moment, set] = useState("");
+  const latest = useRef(players);
+  useEffect(() => {
+    latest.current = players;
+  }, [players]);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const live = latest.current;
+      if (!live.length) return;
+      const winners = live.filter((p) => p.current_answer === answer);
+      set(revealCue(winners.length,live.length,winners.some(p=>p.streak_count>=3)))
+      playEvent(winners.length ? "correct" : "wrong");
+    }, 160);
+    const deadline = setTimeout(() => set(""), 2350);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(deadline);
+    };
+  }, [answer]);
+  const { audio, cue } = useRecording(moment, !!moment, true, 25, 2110);
+  if (!moment) return null;
+  const caption =
+    moment === "all_wrong"
+      ? "Group project. Everybody failed."
+      : moment === "all_correct"
+        ? "All correct. Who leaked the group chat?"
+        : moment === "streak_milestone"
+          ? "Somebody’s been studying. At a party."
+          : "Half the fun is finding out who was bluffing.";
+  return (
+    <div className="verdict-mic">
+      {audio && <RecordMeter audio={audio} guest={cue?.voice === "sasha"} />}
+      <b>{cue?.voice === "sasha" ? "SASHA" : "DJ MILES"}</b>
+      {cue?.text ?? caption}
+    </div>
+  );
 }

@@ -25,7 +25,7 @@ export function PlayerVictoryScreen({ me, rank, totalPlayers, roomCode }: Props)
   // Phone-side confetti burst — small + battery-friendly
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const dpr = window.devicePixelRatio || 1;
@@ -101,12 +101,12 @@ export function PlayerVictoryScreen({ me, rank, totalPlayers, roomCode }: Props)
   const isChamp = rank === 1;
   const isPodium = rank <= 3;
   const ribbon = isChamp
-    ? { text: "🏆 CHAMPION", from: "from-amber-300", to: "to-amber-500", tint: "text-amber-950" }
+    ? { text: "CHAMPION", from: "from-amber-300", to: "to-amber-500", tint: "text-amber-950" }
     : rank === 2
-      ? { text: "🥈 RUNNER-UP", from: "from-slate-200", to: "to-slate-400", tint: "text-slate-900" }
+      ? { text: "RUNNER-UP", from: "from-slate-200", to: "to-slate-400", tint: "text-slate-900" }
       : rank === 3
         ? {
-            text: "🥉 THIRD PLACE",
+            text: "THIRD PLACE",
             from: "from-orange-300",
             to: "to-orange-500",
             tint: "text-orange-950",
@@ -119,7 +119,7 @@ export function PlayerVictoryScreen({ me, rank, totalPlayers, roomCode }: Props)
           };
 
   return (
-    <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden py-2">
+    <div className="relative flex flex-auto shrink-0 flex-col items-center justify-center overflow-hidden py-2">
       <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full" />
       {/* Ribbon */}
       <div
@@ -129,9 +129,7 @@ export function PlayerVictoryScreen({ me, rank, totalPlayers, roomCode }: Props)
       </div>
       {isPodium && (
         <div className="relative mb-2 text-center">
-          <div className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
-            Game over — final result
-          </div>
+          <div className="text-[10px] uppercase tracking-[0.3em] text-white/85">Final result</div>
         </div>
       )}
       <div className="relative">
@@ -159,6 +157,7 @@ export function PlayerVictoryScreen({ me, rank, totalPlayers, roomCode }: Props)
           }}
         />
       </div>
+      <p className="mt-3 text-sm font-semibold text-amber-200">Start a rematch on the TV</p>
     </div>
   );
 }

@@ -80,13 +80,11 @@ export function PlayerWagerStage({
   }
 
   return (
-    <section className="space-y-3 rounded-2xl border border-amber-300/35 bg-[radial-gradient(ellipse_at_top,#342641,#100f1c_70%)] p-3 text-white sm:p-4">
+    <section className="stake space-y-3 rounded-2xl border border-amber-300/35 bg-[radial-gradient(ellipse_at_top,#342641,#100f1c_70%)] p-3 text-white sm:p-4">
       <header className="flex items-start justify-between gap-3">
         <div>
           <h2 className="font-display text-3xl font-black leading-none sm:text-4xl">Final Drop</h2>
-          <p className="mt-1 text-sm text-white/75">
-            Your score <strong className="text-white">{score.toLocaleString()}</strong>
-          </p>
+          <p className="mt-1 text-sm text-white/75">Make your call</p>
         </div>
         <div
           role="timer"
@@ -117,7 +115,7 @@ export function PlayerWagerStage({
         </div>
       ) : (
         <div className="space-y-2">
-          <div className="flex items-baseline justify-between gap-2">
+          <div className="bet-total">
             <h3 className="text-sm font-bold">Choose your wager</h3>
             <span className="font-mono text-lg font-bold text-amber-200">
               {outcome.wager.toLocaleString()} pts

@@ -36,7 +36,7 @@ export const listQuestions = createServerFn({ method: "GET" })
     const first = await supabaseAdmin
       .from("questions")
       .select("*")
-      .order("created_at", { ascending: false })
+      .order("created_at", { ascending: false }).order("id")
       .range(0, PAGE - 1);
     if (first.error) throw new Error(first.error.message);
     const all = [...(first.data ?? [])];
@@ -44,7 +44,7 @@ export const listQuestions = createServerFn({ method: "GET" })
       const next = await supabaseAdmin
         .from("questions")
         .select("*")
-        .order("created_at", { ascending: false })
+        .order("created_at", { ascending: false }).order("id")
         .range(all.length, all.length + PAGE - 1);
       if (next.error) throw new Error(next.error.message);
       const batch = next.data ?? [];

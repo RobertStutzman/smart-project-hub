@@ -1,3 +1,4 @@
+import {dropGag} from "./drop-gag";
 // Web Audio synth-based sound engine — plus uploaded clip overrides per event.
 
 import { emitDebug } from "@/lib/debug-bus";
@@ -282,9 +283,7 @@ function playInner(sfx: Sfx) {
 type CustomClip = { url: string; volume: number; loop: boolean };
 
 function canUseAudioUrl(url: string | null | undefined): url is string {
-  // The generated /__l5e asset URLs can be absent in preview/published builds;
-  // when that happens, prefer synth fallbacks over noisy 404s or dead audio.
-  return !!url && !url.includes("/__l5e/");
+  return !!url;
 }
 
 // Built-in default clips (CDN-hosted). Used when no admin-assigned clip
@@ -520,6 +519,10 @@ export function stopWagerBed(fadeMs = 600) {
   const a = wagerBedAudio;
   wagerBedAudio = null;
   if (!a) return;
+  if (fadeMs <= 0) {
+    a.pause();
+    return;
+  }
   const startVol = a.volume;
   const steps = 12;
   let i = 0;
@@ -668,10 +671,13 @@ export function loadCustomEvents(events: Partial<Record<GameEvent, CustomClip>>)
 }
 
 let loopFadeTimer: number | null = null;
+let fadingLoop: HTMLAudioElement | null = null;
 function stopLoopAudio(immediate = false) {
   // Cancel any in-flight fade so we don't double-schedule.
   if (loopFadeTimer !== null) {
     window.clearInterval(loopFadeTimer);
+    fadingLoop?.pause();
+    fadingLoop = null;
     loopFadeTimer = null;
   }
   if (loopAudio) {
@@ -689,6 +695,7 @@ function stopLoopAudio(immediate = false) {
       const steps = 8;
       const stepMs = 180 / steps;
       let i = 0;
+      fadingLoop = a;
       loopFadeTimer = window.setInterval(() => {
         i += 1;
         a.volume = Math.max(0, startVol * (1 - i / steps));
@@ -697,6 +704,7 @@ function stopLoopAudio(immediate = false) {
             window.clearInterval(loopFadeTimer);
             loopFadeTimer = null;
           }
+          fadingLoop = null;
           try {
             a.pause();
             a.currentTime = 0;
@@ -859,7 +867,7 @@ export function playEvent(event: GameEvent) {
     const audio = new Audio(clip.url);
     audio.volume = Math.max(0, Math.min(1, clip.volume));
     audio.play().catch(() => {});
-    return;
+    return () => audio.pause();
   }
   // Fallback synth tones per event
   switch (event) {
@@ -1119,3 +1127,5 @@ if (typeof window !== "undefined") {
     if (document.visibilityState === "hidden") hardStop();
   });
 }
+
+export function signatureFallback(index:number){const audio=ac();if(audio&&!muted)dropGag(audio,audio.destination,index)}

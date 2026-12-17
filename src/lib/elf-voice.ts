@@ -283,7 +283,7 @@ function endDuck() {
 function playUrl(
   url: string,
   volume: number,
-  hooks?: { onStart?: () => void; onEnd?: () => void },
+  hooks?: { onStart?: (audio: HTMLAudioElement) => void; onEnd?: () => void },
 ): Promise<void> {
   return new Promise<void>((resolve) => {
     const el = getVoiceEl();
@@ -332,7 +332,7 @@ function playUrl(
           beginDuck();
         }
         try {
-          hooks?.onStart?.();
+          hooks?.onStart?.(el);
         } catch {
           /* ignore */
         }
@@ -567,7 +567,7 @@ export function playVoiceUrl(
   opts: {
     volume?: number;
     interrupt?: boolean;
-    onStart?: () => void;
+    onStart?: (audio: HTMLAudioElement) => void;
     onEnd?: () => void;
     priority?: 1 | 2;
     deadline?: number;

@@ -15,3 +15,23 @@ export function dedupeKey(s: string): string {
 export function normalizeAnswer(s: string): string {
   return dedupeKey(s);
 }
+
+// Prefer unseen wording within the existing difficulty and category selection.
+// Keep a legal fallback for very small custom packs.
+export function freshWording<T extends { question_text: string }>(
+  pool: T[],
+  history: { question_text: string }[],
+) {
+  const key = (q: T | { question_text: string }) => dedupeKey(q.question_text) || q.question_text;
+  const seen = new Set(history.map(key));
+  const unique = [
+    ...new Map(
+      pool
+        .slice()
+        .reverse()
+        .map((q) => [key(q), q]),
+    ).values(),
+  ].reverse();
+  const fresh = unique.filter((q) => !seen.has(key(q)));
+  return fresh.length ? fresh : unique;
+}

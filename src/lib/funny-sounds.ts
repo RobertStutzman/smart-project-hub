@@ -28,7 +28,7 @@ import wahwah from "@/assets/audio/funny/wahwah.mp3.asset.json";
 import nooo from "@/assets/audio/funny/nooo.mp3.asset.json";
 import snore from "@/assets/audio/funny/snore.mp3.asset.json";
 import vineboom from "@/assets/audio/funny/vineboom.mp3.asset.json";
-import { play } from "@/lib/sound-engine";
+import { signatureFallback } from "@/lib/sound-engine";
 
 export type FunnySound = {
   id: string;
@@ -96,14 +96,14 @@ export function setFunnyMuted(v: boolean) {
 const pool = new Map<string, HTMLAudioElement>();
 
 function canUseAudioUrl(url: string | null | undefined): url is string {
-  return !!url && !url.includes("/__l5e/");
+  return !!url;
 }
 
 function playClip(clip: FunnySound, opts?: { delayMs?: number; volume?: number }) {
   if (muted || typeof window === "undefined") return;
   const fire = () => {
     if (!canUseAudioUrl(clip.url)) {
-      play("drop", 0.55);
+      !muted && signatureFallback(FUNNY_BANK.indexOf(clip));
       return;
     }
     try {
@@ -114,9 +114,9 @@ function playClip(clip: FunnySound, opts?: { delayMs?: number; volume?: number }
       }
       audio.currentTime = 0;
       audio.volume = Math.max(0, Math.min(1, opts?.volume ?? clip.volume));
-      audio.play().catch(() => play("drop", 0.55));
+      audio.play().catch(() => !muted && signatureFallback(FUNNY_BANK.indexOf(clip)));
     } catch {
-      play("drop", 0.55);
+      !muted && signatureFallback(FUNNY_BANK.indexOf(clip));
     }
   };
   if (opts?.delayMs && opts.delayMs > 0) {

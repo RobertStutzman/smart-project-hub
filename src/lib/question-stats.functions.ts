@@ -30,14 +30,22 @@ export const listQuestionStats = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     await assertAdmin(context.userId);
-    const { data, error } = await supabaseAdmin
-      .from("questions")
-      .select(
-        "id, category, question_text, correct_answer, difficulty, times_answered, times_correct, total_response_ms, times_used",
-      )
-      .order("times_answered", { ascending: false })
-      .limit(500);
-    if (error) throw new Error(error.message);
+    const query = (offset: number) =>
+      supabaseAdmin
+        .from("questions")
+        .select(
+          "id, category, question_text, correct_answer, difficulty, times_answered, times_correct, total_response_ms, times_used",
+        )
+        .order("times_answered", { ascending: false })
+        .order("id")
+        .range(offset, offset + 499);
+    const data: NonNullable<Awaited<ReturnType<typeof query>>["data"]> = [];
+    for (;;) {
+      const page = await query(data.length);
+      if (page.error) throw new Error(page.error.message);
+      if (!page.data.length) break;
+      data.push(...page.data);
+    }
     const rows: QuestionStatRow[] = (data ?? []).map((q) => {
       const a = (q as { times_answered?: number }).times_answered ?? 0;
       const c = (q as { times_correct?: number }).times_correct ?? 0;

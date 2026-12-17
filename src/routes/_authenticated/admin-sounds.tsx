@@ -1,3 +1,4 @@
+import {Audition} from "@/components/show/Audition";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -156,6 +157,7 @@ function SoundsPage() {
           <div className="text-sm text-muted-foreground">Loading…</div>
         ) : (
           <div className="space-y-10">
+            <Audition clips={clips} />
             <EventsPanel events={events} clips={clips} onChange={reload} />
             <FoldersAndLibrary
               folders={folders}

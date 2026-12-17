@@ -1,7 +1,7 @@
+import { Presenter } from "../show/Director";
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { play } from "@/lib/sound-engine";
-import { speakPersona } from "@/lib/host-persona";
 
 type Top = {
   id: string;
@@ -37,33 +37,26 @@ export function FinalIntroStage({ top3, onDone }: Props) {
     const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
 
     play("whoosh");
-    speakPersona("And now…", { preset: "hype", interrupt: true });
 
-    if (third) {
+    if (third?.id) {
       at(500, () => {
         setStage("third");
         play("tick");
-        speakPersona(`In third — ${third.nickname}.`, { preset: "hype", interrupt: false });
       });
     }
-    if (second) {
+    if (second?.id) {
       at(1700, () => {
         setStage("second");
         play("tickHeavy");
-        speakPersona(`Second — ${second.nickname}.`, { preset: "hype", interrupt: false });
       });
     }
     at(2900, () => {
       setStage("first");
       play("whoosh");
-      if (first) {
-        speakPersona(`Your leader — ${first.nickname}.`, { preset: "hype", interrupt: false });
-      }
     });
     at(4300, () => {
       setStage("title");
       play("drop");
-      speakPersona("Final round. Winner takes all.", { preset: "hype", interrupt: false });
     });
     at(5800, () => {
       setStage("out");
@@ -71,7 +64,7 @@ export function FinalIntroStage({ top3, onDone }: Props) {
     });
 
     return () => timers.forEach((t) => window.clearTimeout(t));
-  }, [first, second, third]);
+  }, [first?.id, second?.id, third?.id]);
 
   const Avatar = ({ p, big }: { p: Top; big?: boolean }) => (
     <div className={`flex flex-col items-center ${big ? "gap-4" : "gap-2"}`}>
@@ -103,7 +96,8 @@ export function FinalIntroStage({ top3, onDone }: Props) {
   );
 
   return (
-    <div className="relative grid h-full place-items-center overflow-hidden bg-black text-white">
+    <div className="studio finale relative grid h-full place-items-center overflow-hidden text-white">
+      <Presenter line="final" />
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,oklch(0.35_0.18_85/0.35),oklch(0.05_0.02_270)_70%)]" />
       <div className="absolute inset-0 animate-pulse bg-[radial-gradient(circle_at_50%_50%,oklch(0.85_0.18_85/0.15),transparent_60%)]" />
       <div
@@ -207,7 +201,7 @@ export function FinalIntroStage({ top3, onDone }: Props) {
                 filter: "drop-shadow(0 14px 70px oklch(0.85 0.22 70 / 0.85))",
               }}
             >
-              Final Round
+              Final Drop
             </h1>
             <div className="mx-auto mt-6 h-[3px] w-64 rounded-full bg-gradient-to-r from-transparent via-amber-300 to-transparent" />
           </motion.div>

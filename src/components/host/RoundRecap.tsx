@@ -1,3 +1,4 @@
+import { RoundEntry, Presenter } from "../show/Director";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { Leaderboard } from "./Leaderboard";
 
@@ -5,12 +6,13 @@ const RECAP_MS = 7000;
 
 type Props = {
   players: ComponentProps<typeof Leaderboard>["players"];
+  previous?: Record<string, number>;
   roundNumber: number;
   isFinal?: boolean;
   onContinue: () => Promise<void>;
 };
 
-export function RoundRecap({ players, roundNumber, isFinal, onContinue }: Props) {
+export function RoundRecap({ previous = {}, players, roundNumber, isFinal, onContinue }: Props) {
   const [seconds, setSeconds] = useState(RECAP_MS / 1000);
   const [continuing, setContinuing] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -49,21 +51,39 @@ export function RoundRecap({ players, roundNumber, isFinal, onContinue }: Props)
     };
   }, []);
 
+  const sorted = [...players].sort((a, b) => b.score - a.score);
+  const newLeader = sorted[0] && previous[sorted[0].id] > 1;
+  const reaction = newLeader
+    ? "lead"
+    : (["oneUp", "twoUp", "threeUp", "fourUp"] as const)[roundNumber - 1];
+
   return (
-    <section className="flex h-full min-h-0 flex-col gap-5 bg-[radial-gradient(ellipse_at_top,#302044,#0b0811_72%)] px-4 py-5 text-white sm:gap-6 sm:px-8 sm:py-8">
-      <header className="mx-auto w-full max-w-4xl">
-        <p className="text-xs font-bold uppercase tracking-widest text-amber-300">
-          Round {roundNumber} complete
-        </p>
-        <h2 className="mt-1 font-display text-4xl font-black uppercase leading-none sm:text-6xl">
-          Standings
-        </h2>
-      </header>
-
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <Leaderboard players={players} />
+    <section className="studio recap">
+      <div className="chart">
+        <strong>
+          Round 0{roundNumber} &nbsp; / &nbsp; {newLeader ? "New leader" : "Standings"}
+        </strong>
+        <div tabIndex={0}>
+          {sorted.map((p, i) => {
+            const gain = (previous[p.id] ?? i + 1) - i - 1;
+            return (
+              <div
+                className="rank"
+                data-rise={gain > 0}
+                style={{ animationDelay: Math.min(7, i) * 55 + "ms" }}
+                key={p.id}
+              >
+                <b>{i + 1}</b>
+                <span>{p.nickname}</span>
+                <small>{gain > 0 ? "▲ " + gain : gain < 0 ? "▼ " + -gain : ""}</small>
+                <b>{p.score.toLocaleString()}</b>
+              </div>
+            );
+          })}
+        </div>
       </div>
-
+      {reaction && <Presenter key={reaction} line={reaction} />}
+      {seconds <= 3 && !isFinal && !failed && <RoundEntry round={roundNumber + 1} />}
       <footer className="mx-auto flex w-full max-w-4xl shrink-0 flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-4">
         <p className="text-sm font-semibold text-white/85 sm:text-base">
           {failed

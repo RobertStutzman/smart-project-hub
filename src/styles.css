@@ -1,6 +1,8 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
+@import "./components/show/studio.css";
+@import "./components/show/handset.css";
 
 @custom-variant dark (&:is(.dark *));
 

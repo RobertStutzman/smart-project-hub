@@ -1,3 +1,5 @@
+import { Mixer, Line, SideResult, ballot, directions } from "@/components/show/SideB";
+import { ShowMark } from "@/components/show/ShowMark";
 import { toast } from "sonner";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
@@ -17,11 +19,15 @@ import { ASYM_LABELS } from "@/lib/asymmetry";
 import { loadPlayerSession, clearPlayerSession } from "@/lib/player-session";
 import { supabase } from "@/integrations/supabase/client";
 import { useWakeLock } from "@/hooks/use-wake-lock";
-import { ANSWER_LETTERS, AnswerGrid, AnswerStatus, type AnswerIndex } from "@/components/AnswerGrid";
+import {
+  ANSWER_LETTERS,
+  AnswerGrid,
+  AnswerStatus,
+  type AnswerIndex,
+} from "@/components/AnswerGrid";
 import { mirrorLetters, WILDCARD_RULES, type Wildcard } from "@/lib/wildcards";
 import { GlitchOverlay } from "@/components/host/GlitchOverlay";
 import { WildcardOutcomeCard } from "@/components/WildcardOutcome";
-import { HeartbeatBackground } from "@/components/HeartbeatBackground";
 import { AudienceSoundboard } from "@/components/AudienceSoundboard";
 
 import { Haptics } from "@/hooks/use-haptics";
@@ -401,7 +407,8 @@ function PlayPage() {
 
   const roomId = room?.id;
   const startedAt = room?.question_started_at;
-  const canReadClue = room?.phase === "question" && room.wildcard === "saboteur" && me?.is_audience === false;
+  const canReadClue =
+    room?.phase === "question" && room.wildcard === "saboteur" && me?.is_audience === false;
   useEffect(() => {
     if (!canReadClue || !session || !roomId || !startedAt) return;
     let cancelled = false;
@@ -512,8 +519,10 @@ function PlayPage() {
   // Wildcard derived state
   const rankedAsc = allPlayers; // ascending by score
   const glitchActive =
-    room.phase === "question" && room.wildcard === "glitch" &&
-    serverNow >= startMs && serverNow < Date.parse(room.glitch_active_until ?? "");
+    room.phase === "question" &&
+    room.wildcard === "glitch" &&
+    serverNow >= startMs &&
+    serverNow < Date.parse(room.glitch_active_until ?? "");
   const wildcardRule = room.wildcard ? WILDCARD_RULES[room.wildcard as Wildcard] : null;
 
   const toggleAudience = async () => {
@@ -533,11 +542,8 @@ function PlayPage() {
   };
 
   const pick = async (index: AnswerIndex) => {
-    if (
-      !answersOpen ||
-      answerInFlight.current === answerKey ||
-      (suddenDeathPhase && savedAnswer)
-    ) return;
+    if (!answersOpen || answerInFlight.current === answerKey || (suddenDeathPhase && savedAnswer))
+      return;
 
     answerInFlight.current = answerKey;
     setAnswerFeedback({ key: answerKey, saved: feedback?.saved, pending: index });
@@ -552,12 +558,17 @@ function PlayPage() {
         current?.key === answerKey ? { key: answerKey, saved: { index, lockedAt } } : current,
       );
       const correctIdx = room.current_correct_index;
-      if (room.phase === "question" && correctIdx != null && correctIdx >= 0 && index !== correctIdx) {
-        setWrongPicks((prev) => prev.includes(index) ? prev : [...prev, index]);
+      if (
+        room.phase === "question" &&
+        correctIdx != null &&
+        correctIdx >= 0 &&
+        index !== correctIdx
+      ) {
+        setWrongPicks((prev) => (prev.includes(index) ? prev : [...prev, index]));
         Haptics.wrong();
         play("wrong");
       } else {
-        Haptics.lock();
+        if (finalAnswerPhase) Haptics.sealed(); else if (feedback?.saved) Haptics.switchPick(); else Haptics.lock();
       }
     } catch {
       setAnswerFeedback((current) =>
@@ -590,88 +601,71 @@ function PlayPage() {
   };
 
   return (
-    <main className="relative h-[100dvh] overflow-x-hidden overflow-y-auto bg-gradient-to-b from-[oklch(0.32_0.07_275)] via-[oklch(0.28_0.06_280)] to-[oklch(0.32_0.07_275)] text-white">
-      <HeartbeatBackground secondsLeft={room.phase === "question" ? remainingS : null} />
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,oklch(0.7_0.18_295/0.25),transparent_65%)]" />
-
-      <div className={`relative mx-auto flex min-h-[100dvh] max-w-md flex-col gap-2 px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:gap-3 sm:px-4 ${
-        activeAnswerPhase || room.phase === "reveal" ? "" : "h-[100dvh]"
-      }`}>
-        <header className="flex items-center justify-between gap-2 text-xs uppercase tracking-[0.25em] text-white/75">
-          <span>Room {session.roomCode}</span>
-          <AccessibilityToggle />
-          <button
-            onClick={() => {
-              stopMusic();
-              clearPlayerSession();
-              navigate({ to: "/" });
-            }}
-            className="hover:text-foreground"
-          >
-            {t("leave")}
-          </button>
-        </header>
-
-        <div className={`shrink-0 rounded-2xl border border-white/20 bg-white/10 backdrop-blur ${activeAnswerPhase ? "px-3 py-2" : "p-4"}`}>
-          <div className="flex items-end justify-between gap-3">
+    <main className="buzzer console" data-phase={room.phase}>
+      <div className="console-body">
+        <header className="station">
+          <ShowMark />
+          <span>
+            Room <b>{session.roomCode}</b>
+          </span>
+          <details key={room.phase}>
+            <summary aria-label="Player options">
+              <svg
+                aria-hidden="true"
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path d="M2 6h20M2 12h20M2 18h20" />
+              </svg>
+            </summary>
             <div>
-              {!activeAnswerPhase && (
-                <div className="text-[10px] uppercase tracking-[0.2em] text-white/75">
-                  {isAudience ? "Audience" : "Player"}
-                </div>
-              )}
-              <div className="flex items-center gap-2">
-                <div className="text-xl font-bold">{me?.nickname ?? session.nickname}</div>
-                {me?.team === "red" && (
-                  <span className="rounded-full border border-rose-400/50 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-200">
-                    🔴 Red Team
-                  </span>
-                )}
-                {me?.team === "blue" && (
-                  <span className="rounded-full border border-sky-400/50 bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-200">
-                    🔵 Blue Team
-                  </span>
-                )}
-              </div>
+              <AccessibilityToggle />
+              <button
+                onClick={(e) => {
+                  e.currentTarget.closest("details")?.removeAttribute("open");
+                  void toggleAudience();
+                }}
+              >
+                Switch to {isAudience ? "player" : "audience"} mode
+              </button>
+              <button
+                onClick={() => {
+                  stopMusic();
+                  clearPlayerSession();
+                  navigate({ to: "/" });
+                }}
+              >
+                {t("leave")}
+              </button>
             </div>
-            {!isAudience && (
-              <div className="text-right">
-                <div className="text-[10px] uppercase tracking-[0.2em] text-white/75">Score</div>
-                <div className="font-mono text-2xl font-black">{me?.score ?? 0}</div>
-              </div>
-            )}
-          </div>
-          <div className="mt-1 flex items-center gap-2">
-            {!isAudience && (me?.streak_count ?? 0) >= 3 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-300/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300">
-                🔥 {me?.streak_count} streak · 1.1×
-              </span>
-            )}
-            {!isAudience && me?.pending_2x && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-violet-400/20 px-2.5 py-0.5 text-xs font-semibold text-violet-300">
-                2× armed
-              </span>
-            )}
-          </div>
-          <button
-            onClick={() => void toggleAudience()}
-            className={
-              activeAnswerPhase
-                ? "text-xs text-white/75 underline-offset-2 hover:underline"
-                : "mt-3 w-full rounded-lg border border-dashed border-white/25 px-3 py-1.5 text-[11px] uppercase tracking-[0.18em] text-white/75 hover:text-foreground"
-            }
-          >
-            Switch to {isAudience ? "player" : "audience"} mode
-          </button>
+          </details>
+        </header>
+        <div className="player-strip">
+          <b>{me?.nickname ?? session.nickname}</b>
+          {me?.team && <span>{me.team} team</span>}
+          {isAudience ? (
+            <span>Audience</span>
+          ) : (
+            <strong>
+              {(me?.score ?? 0).toLocaleString()} <small>PTS</small>
+            </strong>
+          )}
         </div>
-
+        {!isAudience && (me?.streak_count ?? 0) >= 3 && (
+          <div className="text-center text-sm font-bold text-amber-200">
+            {me?.streak_count} streak · 1.1×
+          </div>
+        )}
         {isAudience ? (
           <AudienceSoundboard
             roomCode={session.roomCode}
             nickname={session.nickname}
             sessionId={me?.session_id ?? ""}
           />
-        ) : room.phase === "ended" ? (
+        ) : room.phase === "ended" || room.phase === "credits" ? (
           me ? (
             <PlayerVictoryScreen
               me={me}
@@ -710,20 +704,19 @@ function PlayPage() {
                 room.phase === "reveal") && (
                 <button
                   onClick={() => void activatePowerUp()}
-                  className="flex w-full flex-col items-stretch gap-1 rounded-2xl border-2 border-violet-400/60 bg-violet-500/20 px-4 py-3 text-left active:scale-[0.98]"
+                  className="boost flex w-full flex-col items-stretch gap-1 rounded-2xl border-2 border-violet-400/60 bg-violet-500/20 px-4 py-3 text-left active:scale-[0.98]"
                 >
                   <span className="text-sm font-black uppercase tracking-wider text-violet-100">
-                    ⚡ Blind 2× — risk it
+                    Arm 2× · Once per game
                   </span>
                   <span className="text-[11px] leading-snug text-violet-100/75">
-                    Double your points next question — but the answers stay hidden until you lock
-                    one in. One use per game.
+                    Next question only. Double points if right, −200 if wrong.
                   </span>
                 </button>
               )}
             {me?.pending_2x && (
               <div className="rounded-2xl border-2 border-violet-400/70 bg-violet-500/15 px-4 py-2 text-center text-xs font-bold uppercase tracking-widest text-violet-100">
-                ⚡ Blind 2× armed — next question is blind
+                2× armed
               </div>
             )}
 
@@ -743,7 +736,7 @@ function PlayPage() {
                       filter: "drop-shadow(0 6px 30px oklch(0.85 0.20 70 / 0.55))",
                     }}
                   >
-                    ★ Final Round
+                    ★ Final Drop
                   </div>
                   <div className="mt-6 flex items-center justify-center gap-2 text-xs uppercase tracking-[0.3em] text-amber-200/70">
                     <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-amber-300" />
@@ -794,8 +787,8 @@ function PlayPage() {
                         </div>
                       )}
                     </div>
-                    <p className="rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-base font-bold">{room.current_question_text}</p>
-                    <AnswerStatus message={answerStatus} tone={answerStatusTone} />
+                    <p className="prompt">{room.current_question_text}</p>
+                    <AnswerStatus key={savedAnswer?.lockedAt??"open"} message={answerStatus} tone={answerStatusTone} />
                     <AnswerGrid
                       disabled={!answersOpen || savedAnswer != null}
                       labels={room.current_answers ?? []}
@@ -819,8 +812,8 @@ function PlayPage() {
                     </div>
                   )}
                 </div>
-                <p className="rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-base font-bold">{room.current_question_text}</p>
-                <AnswerStatus message={answerStatus} tone={answerStatusTone} />
+                <p className="prompt">{room.current_question_text}</p>
+                <AnswerStatus key={savedAnswer?.lockedAt??"open"} message={answerStatus} tone={answerStatusTone} />
                 <AnswerGrid
                   disabled={!answersOpen}
                   labels={room.current_answers ?? []}
@@ -863,35 +856,36 @@ function PlayPage() {
               <>
                 {awaitingPersonalScore ? (
                   <AnswerStatus message="Scoring your answer…" />
-                ) : me && (
-                  <PlayerAnswerReveal
-                    correct={me.last_answer_correct}
-                    answer={
-                      room.current_correct_index === null
-                        ? null
-                        : room.current_answers?.[room.current_correct_index] ?? null
-                    }
-                    points={me.current_round_score}
-                    score={me.score}
-                    rank={
-                      allPlayers.some((player) => player.id === me.id)
-                        ? revealRanks(allPlayers, me)
-                        : null
-                    }
-                    wildcard={room.wildcard}
-                  />
+                ) : (
+                  me && (
+                    <PlayerAnswerReveal
+                      correct={me.last_answer_correct}
+                      answer={
+                        room.current_correct_index === null
+                          ? null
+                          : (room.current_answers?.[room.current_correct_index] ?? null)
+                      }
+                      points={me.current_round_score}
+                      score={me.score}
+                      rank={
+                        allPlayers.some((player) => player.id === me.id)
+                          ? revealRanks(allPlayers, me)
+                          : null
+                      }
+                      wildcard={room.wildcard}
+                    />
+                  )
                 )}
-                {room.current_explanation &&
-                  room.current_explanation.trim().length > 0 && (
-                    <div className="max-h-[28vh] shrink-0 overflow-y-auto rounded-3xl border-2 border-amber-300/60 bg-gradient-to-br from-amber-400/20 to-amber-600/10 p-3 text-center shadow-[0_10px_40px_-15px_rgba(251,191,36,0.5)] animate-scale-in">
-                      <div className="text-[10px] font-bold uppercase tracking-[0.35em] text-amber-300">
-                        💡 Did you know?
-                      </div>
-                      <div className="mt-1.5 text-sm font-semibold leading-relaxed text-amber-50 sm:text-base">
-                        {room.current_explanation}
-                      </div>
+                {room.current_explanation && room.current_explanation.trim().length > 0 && (
+                  <div className="max-h-[28vh] shrink-0 overflow-y-auto rounded-3xl border-2 border-amber-300/60 bg-gradient-to-br from-amber-400/20 to-amber-600/10 p-3 text-center shadow-[0_10px_40px_-15px_rgba(251,191,36,0.5)] animate-scale-in">
+                    <div className="text-[10px] font-bold uppercase tracking-[0.35em] text-amber-300">
+                      💡 Did you know?
                     </div>
-                  )}
+                    <div className="mt-1.5 text-sm font-semibold leading-relaxed text-amber-50 sm:text-base">
+                      {room.current_explanation}
+                    </div>
+                  </div>
+                )}
               </>
             ) : room.phase === "question" ? (
               <>
@@ -969,23 +963,13 @@ function PlayPage() {
                     },
                   };
                   const wc = room.wildcard ? WILDCARD_TOP[room.wildcard] : null;
-                  const label =
-                    wc?.label ??
-                    `Q${((room.round_number - 1) % 5) + 1} · Round ${Math.min(4, Math.ceil(room.round_number / 5))}`;
                   return (
-                    <div
-                      className={`flex items-center justify-between rounded-2xl border px-4 py-2 backdrop-blur ${
-                        wc ? `${wc.border} ${wc.bg}` : "border-white/20 bg-white/8"
-                      } ${wc?.pulse ? "animate-pulse" : ""}`}
-                    >
-                      <div
-                        className={`text-[10px] uppercase tracking-[0.25em] ${
-                          wc ? `font-black ${wc.text}` : "text-white/75"
-                        }`}
-                      >
-                        {label}
+                    <div className="cue">
+                      <div>
+                        <b>Q{String(room.round_number).padStart(2, "0")}</b> Round{" "}
+                        {Math.ceil(room.round_number / 5)}
+                        <strong>{wc?.label ?? room.current_category}</strong>
                       </div>
-
                       {reading ? (
                         <div className="font-mono text-xl font-black text-amber-300">
                           {Math.ceil(readSecondsLeft)}
@@ -999,7 +983,13 @@ function PlayPage() {
                             questionStartedAt={room.question_started_at}
                             hasAnswer={savedAnswer != null && !eliminated}
                           />
-                          <div className="font-mono text-xl font-black text-white/75">
+                          <div
+                            className="dial"
+                            data-urgent={remainingS <= 5}
+                            style={{
+                              backgroundImage: `conic-gradient(var(--arc) ${Math.max(0, Math.min(1, (remainingS * 1000) / room.question_duration_ms)) * 360}deg,#313858 0)`,
+                            }}
+                          >
                             {Math.ceil(remainingS)}s
                           </div>
                         </div>
@@ -1008,10 +998,8 @@ function PlayPage() {
                   );
                 })()}
 
-                {/* Question text on phone — scroll internally if very long
-                    so it never steals height from the answer tiles below. */}
                 {room.current_question_text && room.wildcard !== "roast" && (
-                  <div className="shrink-0 rounded-xl border border-white/20 bg-white/10 px-3 py-2 backdrop-blur">
+                  <div className="prompt">
                     {room.wildcard === "blackout" &&
                     remainingS !== null &&
                     remainingS > Math.max(0, (room.question_duration_ms ?? 25000) / 1000 - 5) ? (
@@ -1031,10 +1019,12 @@ function PlayPage() {
                 )}
 
                 {room.phase === "question" && (
-                  <AnswerStatus message={answerStatus} tone={answerStatusTone} />
+                  <AnswerStatus key={savedAnswer?.lockedAt??"open"} message={answerStatus} tone={answerStatusTone} />
                 )}
 
-                <div className={`relative shrink-0 ${reading ? "pointer-events-none opacity-50" : ""}`}>
+                <div
+                  className={`relative shrink-0 ${reading ? "pointer-events-none opacity-50" : ""}`}
+                >
                   {glitchActive && <GlitchOverlay />}
                   <AnswerGrid
                     disabled={!answersOpen}
@@ -1057,20 +1047,15 @@ function PlayPage() {
                     letterOverrides={letters}
                   />
                 </div>
-
               </>
             ) : room.phase === "asym_intro" ? (
-              <div className="grid flex-1 place-items-center rounded-3xl border-2 border-fuchsia-400/60 bg-gradient-to-br from-fuchsia-600/20 via-black to-black p-6 text-center">
-                <div>
-                  <div className="text-[10px] font-black uppercase tracking-[0.4em] text-fuchsia-300">
-                    Special Round
-                  </div>
-                  <div className="mt-3 font-display text-3xl font-black text-white">
-                    {room.asym_format ? ASYM_LABELS[room.asym_format as AsymFormat] : "Special"}
-                  </div>
-                  <div className="mt-4 text-sm text-fuchsia-100/80">Get ready…</div>
-                </div>
-              </div>
+              <section className="side-panel">
+                <small>After Hours · Special round</small>
+                <h2>
+                  {room.asym_format ? ASYM_LABELS[room.asym_format as AsymFormat] : "Special"}
+                </h2>
+                <p>{room.asym_format && directions[room.asym_format as AsymFormat]}</p>
+              </section>
             ) : room.phase === "asym_submit" && room.asym_format ? (
               <AsymSubmitForm
                 fmt={room.asym_format as AsymFormat}
@@ -1095,25 +1080,21 @@ function PlayPage() {
                 votes={room.asym_votes ?? {}}
                 endsAt={room.asym_phase_ends_at}
                 serverNow={serverNow}
-                allPlayers={allPlayers}
                 roomCode={session.roomCode}
                 voteFn={({ data }) =>
                   submitAsymVoteFn({ data: { ...data, sessionId: session.sessionId } })
                 }
               />
             ) : room.phase === "asym_reveal" ? (
-              <div className="grid flex-1 place-items-center rounded-3xl border border-fuchsia-400/40 bg-gradient-to-br from-fuchsia-600/15 via-black to-black p-6 text-center animate-scale-in">
-                <div>
-                  <div className="text-[10px] font-black uppercase tracking-[0.4em] text-fuchsia-300">
-                    Results
-                  </div>
-                  <div className="mt-3 text-base text-fuchsia-100/85">
-                    Look at the big screen 👀
-                  </div>
-                </div>
-              </div>
+              <SideResult
+                fmt={room.asym_format}
+                entries={room.asym_submissions ?? {}}
+                votes={room.asym_votes ?? {}}
+                id={me?.session_id ?? ""}
+                source={room.asym_source_session_id}
+              />
             ) : room.phase === "leaderboard" ? (
-              <div className="grid flex-1 place-items-center rounded-3xl border border-white/20 bg-white/10 p-6 text-center backdrop-blur animate-scale-in">
+              <div className="standings grid flex-1 place-items-center p-6 text-center">
                 <div>
                   <div className="text-[10px] font-bold uppercase tracking-[0.35em] text-amber-300/80">
                     Standings on TV
@@ -1235,14 +1216,6 @@ function PlayerPointsTicker({
   );
 }
 
-const LOBBY_TIPS = [
-  "You're in. Phone on loud — the host announces every round.",
-  "Faster locks = more points. Don't camp.",
-  "Streaks stack. Three in a row and the room hears about it.",
-  "Pick wrong, lose the streak. Pick fast, lose nothing.",
-  "Don't overthink. Trust your first guess.",
-];
-
 function LobbyWaitingCard({
   nickname,
   avatarUrl,
@@ -1252,48 +1225,26 @@ function LobbyWaitingCard({
   avatarUrl: string | null;
   playerCount: number;
 }) {
-  const [tipIdx, setTipIdx] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setTipIdx((i) => (i + 1) % LOBBY_TIPS.length), 3800);
-    return () => clearInterval(id);
-  }, []);
   return (
-    <div className="grid flex-1 place-items-center rounded-3xl border border-amber-300/20 bg-gradient-to-b from-amber-300/[0.06] to-transparent p-6 text-center backdrop-blur animate-scale-in">
-      <div className="flex flex-col items-center gap-4">
-        <div className="relative">
-          <div className="absolute -inset-2 rounded-full bg-amber-300/20 blur-xl animate-pulse" />
-          {avatarUrl ? (
-            <img
-              src={avatarUrl}
-              alt=""
-              className="relative h-20 w-20 rounded-full object-cover ring-2 ring-amber-300/60"
-            />
-          ) : (
-            <div className="relative grid h-20 w-20 place-items-center rounded-full bg-gradient-to-br from-amber-300 to-amber-500 text-2xl font-black text-black ring-2 ring-amber-300/60">
-              {(nickname || "?").slice(0, 1).toUpperCase()}
-            </div>
-          )}
-        </div>
-        <div>
-          <div className="text-[10px] font-bold uppercase tracking-[0.4em] text-amber-300">
-            You're in
-          </div>
-          <div className="mt-1 text-2xl font-black text-foreground">{nickname || "Player"}</div>
-        </div>
-        <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-card/60 px-3 py-1 text-xs font-semibold text-white/75">
-          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-          {playerCount} {playerCount === 1 ? "player" : "players"} in the room
-        </div>
-        <div className="min-h-[2.5rem] max-w-xs px-2 text-sm text-white/75 transition-opacity">
-          <span key={tipIdx} className="inline-block animate-fade-in italic">
-            "{LOBBY_TIPS[tipIdx]}"
-          </span>
-        </div>
-        <div className="text-[10px] uppercase tracking-[0.3em] text-amber-300/70 animate-pulse">
-          Waiting for the host to start
-        </div>
+    <section className="greenroom">
+      <div className="vinyl">
+        {avatarUrl ? (
+          <img src={avatarUrl} alt="" />
+        ) : (
+          <span>{nickname.slice(0, 1).toUpperCase()}</span>
+        )}
       </div>
-    </div>
+      <strong>You're in</strong>
+      <h2>{nickname || "Player"}</h2>
+      <p>
+        {playerCount} {playerCount === 1 ? "player" : "players"} in the room
+      </p>
+      <div>
+        Watch the TV for the first question.
+        <br />
+        Tap your answer here.
+      </div>
+    </section>
   );
 }
 
@@ -1335,11 +1286,12 @@ function AsymSubmitForm({
   }) => Promise<unknown>;
 }) {
   const secs = asymSecondsLeft(endsAt, serverNow);
-  const already = !!submissions[sessionId];
+  const [saved, save] = useState(false);
+  const already = saved || !!submissions[sessionId];
   const [text, setText] = useState("");
   const [choice, setChoice] = useState<"agree" | "disagree" | null>(null);
   const [statements, setStatements] = useState<string[]>(["", "", ""]);
-  const [lieIndex, setLieIndex] = useState<number>(0);
+  const [lieIndex, setLieIndex] = useState<number>(-1);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -1351,6 +1303,7 @@ function AsymSubmitForm({
     setErr(null);
     try {
       await submitFn({ data: { roomCode, sessionId, payload } });
+      save(true);
       Haptics.lock();
     } catch (e) {
       setErr((e as Error)?.message ?? "Failed");
@@ -1359,103 +1312,115 @@ function AsymSubmitForm({
     }
   };
 
+  const finish = fmt === "finish_sentence";
+  const truth = fmt === "two_truths";
+  const hot = fmt === "hot_take";
+  const ready = hot
+    ? choice
+    : truth
+      ? lieIndex >= 0 && statements.every((v) => v.trim())
+      : text.trim();
+  function swap(i: number) {
+    const j = (i + 1) % 3,
+      next = [...statements];
+    [next[i], next[j]] = [next[j], next[i]];
+    setStatements(next);
+    setLieIndex(lieIndex === i ? j : lieIndex === j ? i : lieIndex);
+  }
   return (
-    <div className="flex flex-1 flex-col gap-4 rounded-3xl border-2 border-fuchsia-400/50 bg-gradient-to-br from-fuchsia-600/15 via-black to-black p-5">
-      <div className="flex items-center justify-between">
-        <div className="text-[10px] font-black uppercase tracking-[0.35em] text-fuchsia-300">
-          {ASYM_LABELS[fmt]}
-        </div>
-        <div className="font-mono text-2xl font-black text-fuchsia-100">{secs}s</div>
-      </div>
-      <div className="rounded-2xl border border-fuchsia-300/30 bg-white/[0.04] p-4 text-base font-bold leading-snug text-white">
-        {prompt}
-      </div>
-
+    <section className="side-panel">
+      <header>
+        {ASYM_LABELS[fmt]} <b>{secs}s</b>
+      </header>
+      <h2>
+        {finish ? (
+          <Line prompt={prompt} ending={text || submissions[sessionId]?.text || ""} />
+        ) : (
+          prompt
+        )}
+      </h2>
       {already ? (
-        <div className="grid flex-1 place-items-center text-center">
-          <div className="text-sm font-bold uppercase tracking-[0.3em] text-emerald-300">
-            ✓ Locked in
-          </div>
+        <div className="sealed">
+          <small>✓ Locked in</small>
+          <h2>{hot ? "Screen down." : "On the record."}</h2>
+          {hot ? "When the TV splits, lift your phone." : "Eyes on the TV."}
         </div>
       ) : spectator ? (
-        <div className="grid flex-1 place-items-center text-center text-sm text-fuchsia-100/80">
-          Wait while the chosen player writes their statements…
-        </div>
-      ) : fmt === "hot_take" ? (
-        <div className="flex flex-1 flex-col gap-3">
-          {(["agree", "disagree"] as const).map((c) => (
-            <button
-              key={c}
-              disabled={busy}
-              onClick={() => {
-                setChoice(c);
-                void send({ choice: c });
-              }}
-              className={`rounded-2xl border-2 px-4 py-5 font-display text-2xl font-black uppercase tracking-widest transition active:scale-[0.98] ${
-                choice === c
-                  ? "border-fuchsia-300 bg-fuchsia-500/30 text-white"
-                  : "border-fuchsia-400/40 bg-fuchsia-500/10 text-fuchsia-100"
-              }`}
-            >
-              {c === "agree" ? "👍 Agree" : "👎 Disagree"}
-            </button>
-          ))}
-        </div>
-      ) : fmt === "two_truths" ? (
-        <div className="flex flex-1 flex-col gap-3">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="flex items-center gap-2">
-              <input
-                value={statements[i]}
-                onChange={(e) => {
-                  const next = [...statements];
-                  next[i] = e.target.value;
-                  setStatements(next);
-                }}
-                maxLength={120}
-                placeholder={`Statement ${i + 1}`}
-                className="flex-1 rounded-xl border border-fuchsia-300/30 bg-black/40 px-3 py-2 text-sm text-white outline-none focus:border-fuchsia-300"
-              />
-              <button
-                onClick={() => setLieIndex(i)}
-                className={`shrink-0 rounded-lg border px-2 py-1 text-[10px] font-black uppercase tracking-wider ${
-                  lieIndex === i
-                    ? "border-rose-300 bg-rose-500/30 text-white"
-                    : "border-white/20 text-white/60"
-                }`}
-              >
-                Lie
-              </button>
-            </div>
-          ))}
-          <button
-            disabled={busy || statements.some((s) => !s.trim())}
-            onClick={() => void send({ statements, lieIndex })}
-            className="mt-2 rounded-2xl bg-fuchsia-500 px-4 py-3 font-display font-black uppercase tracking-widest text-white disabled:opacity-50"
-          >
-            Lock submissions
-          </button>
-        </div>
+        <p>Three stories incoming. Tap the one you think is fake.</p>
       ) : (
-        <div className="flex flex-1 flex-col gap-3">
-          <textarea
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            maxLength={160}
-            placeholder="Type your answer…"
-            className="min-h-[120px] flex-1 rounded-2xl border border-fuchsia-300/30 bg-black/40 px-3 py-3 text-base text-white outline-none focus:border-fuchsia-300"
-          />
+        <>
+          {hot ? (
+            <Mixer pick={setChoice} />
+          ) : truth ? (
+            <>
+              <small>Tap one lie · ↕ swaps positions</small>
+              {statements.map((v, i) => (
+                <div className="bluff" key={i}>
+                  <button aria-label={"Swap statement " + (i + 1)} onClick={() => swap(i)}>
+                    ↕
+                  </button>
+                  <textarea
+                    rows={2}
+                    aria-label={"Statement " + (i + 1)}
+                    value={v}
+                    maxLength={120}
+                    placeholder={"Statement " + (i + 1)}
+                    onChange={(e) =>
+                      setStatements(statements.map((t, k) => (i === k ? e.target.value : t)))
+                    }
+                  />
+                  <button aria-pressed={lieIndex === i} onClick={() => setLieIndex(i)}>
+                    {lieIndex === i ? "Lie" : "True"}
+                  </button>
+                </div>
+              ))}
+            </>
+          ) : (
+            <>
+              <small>
+                {finish ? "Live preview above" : "Your anonymous entry"} · {text.length}/160
+              </small>
+              <textarea
+                rows={finish ? 2 : 3}
+                maxLength={160}
+                placeholder={finish ? "Fill the blank…" : "Your best one-liner…"}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+              {!finish && text.trim() && <blockquote>“{text}”</blockquote>}
+            </>
+          )}
+          {err && <p role="alert">{err}</p>}
           <button
-            disabled={busy || !text.trim()}
-            onClick={() => void send({ text: text.trim() })}
-            className="rounded-2xl bg-fuchsia-500 px-4 py-3 font-display font-black uppercase tracking-widest text-white disabled:opacity-50"
+            className="commit"
+            disabled={busy || !ready || secs <= 0}
+            onClick={() =>
+              void send(
+                hot
+                  ? { choice: choice! }
+                  : truth
+                    ? { statements, lieIndex }
+                    : { text: text.trim() },
+              )
+            }
           >
-            Submit
+            {busy
+              ? "Sending…"
+              : hot
+                ? choice
+                  ? "Lock " + choice
+                  : "Choose a side"
+                : truth
+                  ? lieIndex < 0
+                    ? "Mark the lie"
+                    : "Seal lie #" + (lieIndex + 1)
+                  : finish
+                    ? "Drop the ending"
+                    : "Send anonymously"}
           </button>
-        </div>
+        </>
       )}
-      {err && <div className="text-center text-xs text-rose-300">{err}</div>}
-    </div>
+    </section>
   );
 }
 
@@ -1468,7 +1433,6 @@ function AsymVoteForm({
   votes,
   endsAt,
   serverNow,
-  allPlayers,
   roomCode,
   voteFn,
 }: {
@@ -1480,90 +1444,91 @@ function AsymVoteForm({
   votes: Record<string, string | number>;
   endsAt: string | null;
   serverNow: number;
-  allPlayers: LobbyPlayer[];
+
   roomCode: string;
   voteFn: (args: {
     data: { roomCode: string; sessionId: string; vote: string | number };
   }) => Promise<unknown>;
 }) {
   const secs = asymSecondsLeft(endsAt, serverNow);
-  const myVote = votes[sessionId];
+
+  const [picked, pick] = useState<string | number>();
+  const [saved, save] = useState<string | number>();
+  const [error, fail] = useState(false);
   const [busy, setBusy] = useState(false);
-
-  const isSource = fmt === "two_truths" && sourceSessionId === sessionId;
-  const items =
-    fmt === "two_truths"
-      ? sourceSessionId && submissions[sourceSessionId]?.statements
-        ? submissions[sourceSessionId].statements!.map((text, idx) => ({
-            key: idx as number | string,
-            label: `${idx + 1}`,
-            text,
-          }))
-        : []
-      : Object.entries(submissions)
-          .filter(([sid, s]) => !!s.text && sid !== sessionId)
-          .map(([sid, s], i) => {
-            const author = allPlayers.find((p) => p.session_id === sid);
-            return {
-              key: sid as number | string,
-              label: author?.nickname ?? String.fromCharCode(65 + i),
-              text: s.text!,
-            };
-          });
-
-  const cast = async (v: string | number) => {
+  const truth = fmt === "two_truths",
+    finish = fmt === "finish_sentence";
+  const items = truth
+    ? (submissions[sourceSessionId ?? ""]?.statements ?? []).map((text, key) => ({
+        key,
+        label: String(key + 1),
+        text,
+      }))
+    : ballot(submissions).filter((it) => it.key !== sessionId);
+  const confirmed = saved ?? votes[sessionId];
+  const current = picked ?? confirmed;
+  const preview = items.find((it) => it.key === current);
+  async function cast(v: string | number) {
     setBusy(true);
+    fail(false);
     try {
       await voteFn({ data: { roomCode, sessionId, vote: v } });
+      save(v);
       Haptics.lock();
+    } catch {
+      fail(true);
     } finally {
       setBusy(false);
     }
-  };
-
+  }
   return (
-    <div className="flex flex-1 flex-col gap-3 rounded-3xl border-2 border-fuchsia-400/50 bg-gradient-to-br from-fuchsia-600/15 via-black to-black p-5">
-      <div className="flex items-center justify-between">
-        <div className="text-[10px] font-black uppercase tracking-[0.35em] text-fuchsia-300">
-          Vote
-        </div>
-        <div className="font-mono text-2xl font-black text-fuchsia-100">{secs}s</div>
-      </div>
-      <div className="rounded-2xl border border-fuchsia-300/30 bg-white/[0.04] p-3 text-sm font-bold text-white">
-        {prompt}
-      </div>
-      {isSource ? (
-        <div className="grid flex-1 place-items-center text-center text-sm text-fuchsia-100/80">
-          You wrote the statements — sit back and watch the votes roll in.
-        </div>
-      ) : items.length === 0 ? (
-        <div className="grid flex-1 place-items-center text-center text-sm text-fuchsia-100/80">
-          Waiting for submissions…
-        </div>
+    <section className="side-panel">
+      <header>
+        {truth ? "Spot the lie" : finish ? "Read it back" : "Crowd vote"} <b>{secs}s</b>
+      </header>
+      <h2>{finish ? <Line prompt={prompt} ending={preview?.text ?? ""} /> : prompt}</h2>
+      {truth && sessionId === sourceSessionId ? (
+        <p>Keep a straight face. They’re voting.</p>
+      ) : !items.length ? (
+        <p>No other entries yet.</p>
       ) : (
-        <div className="flex flex-1 flex-col gap-2 overflow-y-auto">
-          {items.map((it) => {
-            const selected = String(myVote) === String(it.key);
-            return (
-              <button
-                key={String(it.key)}
-                disabled={busy}
-                onClick={() => void cast(it.key)}
-                className={`rounded-2xl border-2 px-4 py-3 text-left transition active:scale-[0.99] ${
-                  selected
-                    ? "border-fuchsia-300 bg-fuchsia-500/30"
-                    : "border-fuchsia-400/30 bg-fuchsia-500/10"
-                }`}
-              >
-                <div className="text-[10px] font-black uppercase tracking-[0.3em] text-fuchsia-200">
-                  {fmt === "two_truths" ? `Statement ${it.label}` : it.label}
-                </div>
-                <div className="mt-1 text-base font-bold text-white">{it.text}</div>
-              </button>
-            );
-          })}
-        </div>
+        <>
+          <small>
+            {truth ? "Tap the fake" : finish ? "Tap to audition an ending" : "Tap to nominate"} ·{" "}
+            {confirmed != null ? "Vote saved" : "Pick one"}
+          </small>
+          {items.map((it) => (
+            <button
+              className="nominee"
+              key={it.key}
+              disabled={busy || secs <= 0}
+              aria-pressed={current === it.key}
+              onClick={() => pick(it.key)}
+            >
+              <b>{it.label}</b>
+              {it.text}
+            </button>
+          ))}
+          {error && <p role="alert">Vote failed. Tap again.</p>}
+          <button
+            className="commit"
+            disabled={busy || secs <= 0 || !preview || confirmed === current}
+            onClick={() => preview && void cast(preview.key)}
+          >
+            {busy
+              ? "Saving…"
+              : !preview
+                ? "Select a card"
+                : confirmed === current
+                  ? "✓ Voted " + preview.label
+                  : truth
+                    ? "Call bluff #" + preview.label
+                    : finish
+                      ? "Play ending " + preview.label
+                      : "Vote for " + preview.label}
+          </button>
+        </>
       )}
-    </div>
+    </section>
   );
 }

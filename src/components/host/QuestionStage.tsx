@@ -1,9 +1,7 @@
+import { boothCall } from "@/lib/after-hours";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { play, setMusicIntensity, fadeOutQuestionBed } from "@/lib/sound-engine";
-import { ShatteredFaces } from "./ShatteredFaces";
-import { ShutterTransition } from "./ShutterTransition";
-import { CategoryReveal } from "./CategoryReveal";
 import { mirrorLetters } from "@/lib/wildcards";
 import { revealRanks } from "@/lib/reveal";
 import { emitDebug } from "@/lib/debug-bus";
@@ -53,7 +51,7 @@ export const QuestionStage = memo(function QuestionStage({
   secondsLeft,
   totalS = 25,
   timerScope = "question",
-  readSecondsLeft = 0,
+  readSecondsLeft,
   players,
   phase,
   explanation,
@@ -72,17 +70,15 @@ export const QuestionStage = memo(function QuestionStage({
     [isMirror, questionText],
   );
 
-  // Anchor the intro on when THIS host first observed the new question.
-  // The server schedules `question_started_at` ~6s in the future, but realtime
-  // delivery latency can eat into that window, randomly shortening the intro.
-  // We track the local start time per question and guarantee a full local
-  // budget regardless of when the server-derived value arrives.
+  // Use the server window on the TV. In particular Final Drop opens immediately.
+  // Standalone previews without a supplied window retain their six-second intro.
   const INTRO_BUDGET_S = 6;
   const questionKey = `${questionNumber}|${questionText}`;
   const localStartRef = useRef<{ key: string; startedAt: number } | null>(null);
   if (!localStartRef.current || localStartRef.current.key !== questionKey) {
     localStartRef.current = { key: questionKey, startedAt: performance.now() };
   }
+  const previewIntro = readSecondsLeft === undefined;
   const [, forceTick] = useState(0);
   useEffect(() => {
     if (phase !== "question") return;
@@ -93,6 +89,7 @@ export const QuestionStage = memo(function QuestionStage({
       category: category ?? null,
     });
     emitDebug({ type: "timer.start", scope: timerScope, durationS: totalS });
+    if (!previewIntro) return;
     const startedAt = localStartRef.current?.startedAt ?? performance.now();
     const id = window.setInterval(() => {
       forceTick((n) => n + 1);
@@ -102,13 +99,13 @@ export const QuestionStage = memo(function QuestionStage({
       }
     }, 100);
     return () => window.clearInterval(id);
-  }, [phase, questionKey, questionNumber, category, totalS, timerScope]);
+  }, [phase, questionKey, questionNumber, category, totalS, timerScope, previewIntro]);
 
   const localReadSecondsLeft =
     phase === "question"
       ? Math.max(0, INTRO_BUDGET_S - (performance.now() - localStartRef.current.startedAt) / 1000)
       : 0;
-  const effectiveReadSecondsLeft = Math.max(localReadSecondsLeft, readSecondsLeft);
+  const effectiveReadSecondsLeft = readSecondsLeft ?? localReadSecondsLeft;
   const reading = effectiveReadSecondsLeft > 0 && phase === "question";
 
   // Phased intro derived from effectiveReadSecondsLeft (6s total budget).
@@ -218,8 +215,27 @@ export const QuestionStage = memo(function QuestionStage({
   const spotlight = useMemo(() => {
     if (!showFullscreenReveal || correctIndex === null) return null;
     const correct = lockedByIndex[correctIndex] ?? [];
+    if (!correct.length && lockedCount >= 2) {
+      const same = Object.values(lockedByIndex).some((group) => group.length === lockedCount);
+      return same
+        ? "Unanimous. Was there a meeting?"
+        : "Nobody got it. The houseplant is still tied for first.";
+    }
+    if (correct.length === players.length && players.length >= 3)
+      return [
+        "Perfect round. Phones on the table, please.",
+        "A group project where everybody worked.",
+        "Quick, call your teachers. All of them.",
+      ][(questionNumber ?? 0) % 3];
     if (correct.length === 1 && players.length > 1) {
-      return `Only ${correct[0].nickname} got it right`;
+      return (
+        correct[0].nickname +
+        [
+          " knew it. The rest of you brought vibes.",
+          " gets to pick the music on the way home.",
+          " just carried this team. Somebody grab the other end.",
+        ][(questionNumber ?? 0) % 3]
+      );
     }
     const ranked = players.flatMap((player) =>
       player.score === undefined ? [] : [{ ...player, score: player.score }],
@@ -227,20 +243,30 @@ export const QuestionStage = memo(function QuestionStage({
     const mover = ranked
       .map((player) => ({ name: player.nickname, ...revealRanks(ranked, player) }))
       .filter(({ before, after }) => before - after >= 2)
-      .sort((a, b) => (b.before - b.after) - (a.before - a.after))[0];
-    return mover ? `${mover.name} jumps from #${mover.before} to #${mover.after}` : null;
-  }, [showFullscreenReveal, correctIndex, lockedByIndex, players]);
+      .sort((a, b) => b.before - b.after - (a.before - a.after))[0];
+    return mover
+      ? `${mover.name} jumps from #${mover.before} to #${mover.after}`
+      : boothCall(
+          players.map((p) => ({ ...p, score: p.score ?? 0 })),
+          correctIndex,
+          questionNumber ?? 0,
+        );
+  }, [showFullscreenReveal, correctIndex, lockedByIndex, players, lockedCount, questionNumber]);
 
+  const [fallen, setFallen] = useState<Record<number, string[]>>({});
   // Per-cell "has the falling tile hit the floor?" gate — debris fires at impact.
   const [impacted, setImpacted] = useState<boolean[]>([false, false, false, false]);
   useEffect(() => {
     // Reset impact flags whenever the question changes.
+    setFallen({});
     setImpacted([false, false, false, false]);
-  }, [questionNumber]);
+  }, [questionKey]);
   useEffect(() => {
     const timers: number[] = [];
     droppedIndexes.forEach((i) => {
       if (impacted[i]) return;
+      const names = lockedByIndex[i].map((p) => p.nickname);
+      setFallen((prev) => (prev[i] ? prev : { ...prev, [i]: names }));
       timers.push(
         window.setTimeout(() => {
           setImpacted((prev) => {
@@ -256,26 +282,16 @@ export const QuestionStage = memo(function QuestionStage({
       for (const t of timers) window.clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [droppedIndexes.join(",")]);
+  }, [questionKey, droppedIndexes.join(",")]);
 
   return (
     <motion.div
-      className="relative flex h-full min-h-0 flex-col gap-3 overflow-hidden p-4 sm:gap-4 sm:p-5"
-      style={{
-        background:
-          "radial-gradient(ellipse 90% 60% at 50% 35%, oklch(0.22 0.04 270 / 0.9), oklch(0.08 0.02 270) 75%)",
-      }}
+      data-phase={phase}
+      className="quiz relative flex h-full min-h-0 flex-col gap-3 overflow-hidden p-4 sm:gap-4 sm:p-5"
+      data-compact={
+        Boolean(mediaUrl) || questionText.length > 105 || answers.some((a) => a.length > 48)
+      }
     >
-      {/* film grain */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 z-0 opacity-[0.06] mix-blend-overlay"
-        style={{
-          backgroundImage:
-            "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>\")",
-        }}
-      />
-
       {/* heartbeat red vignette under 5s */}
       <div
         aria-hidden
@@ -289,21 +305,24 @@ export const QuestionStage = memo(function QuestionStage({
 
       {/* Header */}
       <div className="relative z-10 flex items-start justify-between gap-4">
-        <div className="text-[10px] font-bold uppercase tracking-[0.4em] text-amber-300/80">
-          {reading
-            ? "Read the question…"
-            : phase === "question"
-              ? "Live · Eliminate the wrong"
-              : "Reveal"}
+        <div className="slug">
+          <b>
+            {questionNumber == null ? "Final Drop" : "Q" + String(questionNumber).padStart(2, "0")}
+          </b>
+          {phase === "reveal" ? "Answer" : reading ? "Get ready" : category || "Lock in"}
         </div>
-        {!hideTimer && (
+        {!hideTimer && phase === "question" && !reading && (
           <div className="flex items-center gap-4">
-            {phase === "question" && !reading && (
-              <PointsTicker secondsLeft={secondsLeft} max={totalS} />
-            )}
-            {reading ? null : (
-              <TimerRing seconds={secondsLeft} max={totalS} active={phase === "question"} />
-            )}
+            <PointsTicker secondsLeft={secondsLeft} max={totalS} />
+            <TimerRing seconds={secondsLeft} max={totalS} active />
+          </div>
+        )}
+        {phase === "reveal" && correctIndex != null && lockedCount > 0 && (
+          <div className="slug">
+            <b>
+              {lockedByIndex[correctIndex]?.length ?? 0} / {lockedCount}
+            </b>{" "}
+            correct
           </div>
         )}
       </div>
@@ -348,36 +367,21 @@ export const QuestionStage = memo(function QuestionStage({
         <QuestionVideo src={mediaUrl} autoStart={!reading} />
       )}
 
-      {/* Cinematic shutter wipe + "QUESTION N" card during phase 1.
-          Final round passes questionNumber={null} so no "Question 1" appears. */}
-      <ShutterTransition
-        visible={showBadge}
-        eyebrow={questionNumber == null ? "" : "Get ready"}
-        title={questionNumber == null ? "" : `Question ${questionNumber}`}
-        closeMs={420}
-        holdMs={900}
-        openMs={520}
-        zIndex={30}
-        position="absolute"
-      />
-
-      {/* Broadcast-style category reveal — sits above the shutter during the
-          first read-phase, then exits as the question text fades in. */}
-      <CategoryReveal
-        category={category}
-        visible={showBadge}
-        subline={questionNumber == null ? "" : `Question ${questionNumber}`}
-        zIndex={35}
-        appearDelayMs={1250}
-      />
-
-      <div className={`relative z-10 grid min-h-0 flex-1 grid-cols-2 gap-3 ${twoChoices ? "grid-rows-1" : "grid-rows-2"}`}>
+      {showBadge && (
+        <div className="category-cut">
+          <strong>{questionNumber == null ? "Final Drop" : "Question " + questionNumber}</strong>
+          <h2>{category || "Get ready"}</h2>
+        </div>
+      )}
+      <div
+        className={`relative z-10 grid min-h-0 flex-1 grid-cols-2 gap-3 ${twoChoices ? "grid-rows-1" : "grid-rows-2"}`}
+      >
         {answers.map((label, i) => {
           const dropped = droppedIndexes.includes(i);
           if (twoChoices && dropped) return null;
           const isCorrect = phase === "reveal" && correctIndex === i;
           const isWrongReveal = phase === "reveal" && correctIndex !== null && i !== correctIndex;
-          const locks = lockedByIndex[i];
+          const locks = phase === "reveal" ? lockedByIndex[i] : [];
 
           // Stable tilt per cell so each drop looks different
           const tilt = (i % 2 === 0 ? -1 : 1) * (10 + ((i * 3) % 8));
@@ -396,33 +400,14 @@ export const QuestionStage = memo(function QuestionStage({
                     {letters[i]}
                   </div>
                 </div>
-                <div className="my-2 text-lg font-bold leading-tight text-white/25 line-through decoration-rose-400/60 sm:text-xl lg:text-2xl xl:text-3xl">
+                <div className="choice-label my-2 text-lg font-bold leading-tight text-white/25 line-through decoration-rose-400/60 sm:text-xl lg:text-2xl xl:text-3xl">
                   {label}
                 </div>
                 <div className="flex min-h-[28px] flex-wrap items-center gap-1.5">
-                  {phase === "question" &&
-                    dropped &&
-                    locks.slice(0, 12).map((p) => (
-                      <div
-                        key={p.id}
-                        title={p.nickname}
-                        className="h-7 w-7 overflow-hidden rounded-full opacity-70 ring-2 ring-rose-400/40"
-                      >
-                        {p.avatar_url ? (
-                          <img
-                            src={p.avatar_url}
-                            alt={p.nickname}
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <div className="grid h-full w-full place-items-center bg-white/20 text-[10px] font-black text-white">
-                            {p.nickname.slice(0, 1).toUpperCase()}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  {phase === "question" && dropped && locks.length > 12 && (
-                    <div className="text-[10px] font-bold text-white/40">+{locks.length - 12}</div>
+                  {dropped && impacted[i] && !!fallen[i]?.length && (
+                    <strong className="line-clamp-2 text-base font-bold text-rose-200 lg:text-xl">
+                      {fallen[i].join(" · ")}
+                    </strong>
                   )}
                 </div>
               </div>
@@ -463,7 +448,8 @@ export const QuestionStage = memo(function QuestionStage({
                       }
                 }
                 style={{ transformOrigin: "50% 0%" }}
-                className={`relative flex h-full w-full min-h-0 flex-col justify-between overflow-hidden rounded-2xl border p-3 backdrop-blur-xl sm:p-4 ${
+                data-correct={isCorrect}
+                className={`choice relative flex h-full w-full min-h-0 flex-col justify-between overflow-hidden rounded-2xl border p-3 backdrop-blur-xl sm:p-4 ${
                   isCorrect
                     ? "border-amber-300/80 bg-gradient-to-br from-amber-400/25 to-amber-600/10 shadow-[0_0_80px_oklch(0.85_0.18_85/0.7)]"
                     : "border-white/10 bg-white/[0.04] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_20px_60px_rgba(0,0,0,0.5)]"
@@ -481,7 +467,7 @@ export const QuestionStage = memo(function QuestionStage({
                   </div>
                 </div>
 
-                <div className="my-2 text-lg font-bold leading-tight text-white sm:text-xl lg:text-2xl xl:text-3xl">
+                <div className="choice-label my-2 text-lg font-bold leading-tight text-white sm:text-xl lg:text-2xl xl:text-3xl">
                   {label}
                 </div>
 
@@ -527,6 +513,9 @@ export const QuestionStage = memo(function QuestionStage({
 
               {/* Debris burst — fires at the impact moment, after the tile has fallen */}
               <AnimatePresence>
+                {phase === "question" && dropped && impacted[i] && !twoChoices && (
+                  <div className="thumb-gag" aria-hidden />
+                )}
                 {dropped && impacted[i] && <DropDebris key={`debris-${i}`} />}
               </AnimatePresence>
             </div>
@@ -543,7 +532,7 @@ export const QuestionStage = memo(function QuestionStage({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute inset-0 z-40 flex flex-col items-center justify-center-safe gap-4 overflow-y-auto px-6 py-8 sm:gap-6 sm:px-12"
+            className="answer-cut absolute inset-0 z-40 flex flex-col items-center justify-center-safe gap-4 overflow-y-auto px-6 py-8 sm:gap-6 sm:px-12"
             style={{
               background:
                 "radial-gradient(ellipse 90% 70% at 50% 40%, oklch(0.20 0.06 270 / 0.98), oklch(0.06 0.02 270) 80%)",
@@ -581,18 +570,34 @@ export const QuestionStage = memo(function QuestionStage({
                   <h3 className="font-bold text-white">How the room answered</h3>
                   {spotlight && <p className="font-bold text-amber-200">{spotlight}</p>}
                 </div>
-                <ul className={`grid gap-2 ${twoChoices ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-4"}`}>
+                <ul
+                  className={`grid gap-2 ${twoChoices ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-4"}`}
+                >
                   {answers.map((_, index) => {
                     if (twoChoices && droppedIndexes.includes(index)) return null;
                     const count = lockedByIndex[index]?.length ?? 0;
                     const percent = Math.round((count / lockedCount) * 100);
                     return (
-                      <li key={index} className="rounded-xl border border-white/15 bg-white/5 p-2.5">
+                      <li
+                        key={index}
+                        className="rounded-xl border border-white/15 bg-white/5 p-2.5"
+                      >
                         <div className="flex items-center justify-between gap-2 font-mono text-sm">
-                          <span className={index === correctIndex ? "font-bold text-emerald-300" : "text-white"}>{letters[index]}</span>
-                          <span className="text-white">{percent}% <span className="text-white/70">({count})</span></span>
+                          <span
+                            className={
+                              index === correctIndex ? "font-bold text-emerald-300" : "text-white"
+                            }
+                          >
+                            {letters[index]}
+                          </span>
+                          <span className="text-white">
+                            {percent}% <span className="text-white/70">({count})</span>
+                          </span>
                         </div>
-                        <div aria-hidden="true" className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/15">
+                        <div
+                          aria-hidden="true"
+                          className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/15"
+                        >
                           <div
                             className={`h-full rounded-full ${index === correctIndex ? "bg-emerald-300" : "bg-white/55"}`}
                             style={{ width: `${percent}%` }}
@@ -629,8 +634,13 @@ export const QuestionStage = memo(function QuestionStage({
       </AnimatePresence>
 
       {/* Locked progress bar */}
-      <div className="relative z-10 flex items-center gap-3">
-        <div className="text-[10px] font-bold uppercase tracking-[0.3em] text-white/50">Locked</div>
+      <div
+        data-full={phase === "question" && players.length > 0 && lockedCount === players.length}
+        className="lock-strip relative z-10 flex items-center gap-3"
+      >
+        <div className="text-[10px] font-bold uppercase tracking-[0.3em] text-white/50">
+          {players.length > 0 && lockedCount === players.length ? "All in" : "Locked"}
+        </div>
         <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
           <div
             className="absolute inset-y-0 left-0 bg-gradient-to-r from-emerald-400 to-emerald-300 transition-all duration-300"
@@ -643,25 +653,6 @@ export const QuestionStage = memo(function QuestionStage({
           {lockedCount} / {players.length}
         </div>
       </div>
-
-      {/* Wrong-answer face overlay — fires on reveal */}
-      <ShatteredFaces
-        victims={
-          phase === "reveal" && correctIndex != null
-            ? players
-                .filter(
-                  (p) =>
-                    !p.is_audience && p.current_answer != null && p.current_answer !== correctIndex,
-                )
-                .map((p) => ({
-                  id: p.id,
-                  nickname: p.nickname,
-                  avatar_url: p.avatar_url,
-                }))
-            : []
-        }
-        triggerKey={phase === "reveal" ? `${questionNumber}-reveal` : ""}
-      />
     </motion.div>
   );
 });
@@ -828,9 +819,7 @@ function QuestionAudio({ src, autoStart }: { src: string; autoStart: boolean }) 
         {isPlaying ? "▶" : "▶"}
       </button>
       <div className="flex-1">
-        <div className="text-[10px] font-bold uppercase tracking-[0.4em] text-amber-300/80">
-          Listen
-        </div>
+        <div className="slug">Listen</div>
         <div className="mt-1 text-sm text-white/70">{isPlaying ? "Playing…" : "Tap to replay"}</div>
       </div>
       <audio

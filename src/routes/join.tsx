@@ -1,3 +1,5 @@
+import {playFunnySoundById} from "@/lib/funny-sounds";
+import { ShowMark } from "@/components/show/ShowMark";
 import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
@@ -7,8 +9,6 @@ import { getOrCreateSessionId, loadPlayerSession, savePlayerSession } from "@/li
 import { supabase } from "@/integrations/supabase/client";
 import { SelfieCapture } from "@/components/SelfieCapture";
 import { LegalFooter } from "@/components/LegalFooter";
-import { playFunnySoundById } from "@/lib/funny-sounds";
-import { useLobbyChatter } from "@/hooks/use-lobby-chatter";
 
 const searchSchema = z.object({
   code: z.string().optional(),
@@ -92,8 +92,6 @@ function JoinPage() {
   const [sessionId, setSessionId] = useState<string>("");
   const [playerId, setPlayerId] = useState("");
 
-  useLobbyChatter();
-
   const trimmedNickname = nickname.trim();
   const codeOk = code.length === 4;
   const nickOk = trimmedNickname.length >= 1;
@@ -121,12 +119,7 @@ function JoinPage() {
       savePlayerSession({ sessionId: sid, roomCode: code, nickname: trimmedNickname });
       setSessionId(sid);
       setPlayerId(result.playerId);
-      // Preview the funny sound this player is locked into for the game.
-      try {
-        playFunnySoundById(result.funnySoundId, result.playerId);
-      } catch {
-        /* Sound preview is non-critical; never block joining. */
-      }
+      try{playFunnySoundById(result.funnySoundId,result.playerId)}catch{}
       if (addPhoto) setStep("consent");
       else void navigate({ to: "/play" });
     } catch (err) {
@@ -158,42 +151,22 @@ function JoinPage() {
   }
 
   return (
-    <main
-      className="relative min-h-screen text-amber-50"
-      style={{
-        background:
-          "radial-gradient(ellipse 90% 60% at 50% 0%, oklch(0.22 0.04 270 / 0.95), oklch(0.06 0.02 270) 70%)",
-      }}
-    >
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(ellipse 60% 40% at 50% 110%, oklch(0.55 0.18 60 / 0.25), transparent 60%)",
-        }}
-      />
-      <div className="relative mx-auto flex min-h-screen max-w-md flex-col px-6 py-10">
+    <main className="buzzer admission-page">
+      <div className="entry-inner">
+        <div className="marquee">
+          <ShowMark />
+        </div>
         <button
           onClick={() => navigate({ to: "/" })}
-          className="self-start text-sm text-amber-200/70 hover:text-amber-100"
+          className="exit-home text-sm hover:text-amber-100"
         >
           ← Home
         </button>
 
         {step === "form" ? (
-          <div className="my-auto rounded-3xl border border-amber-300/20 bg-white/5 p-6 shadow-[0_20px_60px_-20px_rgba(0,0,0,0.6)] backdrop-blur">
-            <h1 className="font-display text-4xl font-bold tracking-tight">
-              <span className="bg-gradient-to-b from-amber-200 via-amber-300 to-amber-500 bg-clip-text text-transparent">
-                Join the game
-              </span>
-            </h1>
-            <p className="mt-2 text-sm text-amber-100/70">
-              {showCodeInput
-                ? "Enter the room code from the host’s screen."
-                : "Pick the name you want on the scoreboard."}
-            </p>
-
+          <div className="admission">
+            <div className="ticket-label">Player pass</div>
+            <h1>Join the show</h1>
             <form onSubmit={handleJoin} className="mt-6 flex flex-col gap-5" aria-busy={submitting}>
               {showCodeInput ? (
                 <div>
@@ -273,6 +246,7 @@ function JoinPage() {
               <button
                 type="submit"
                 disabled={submitting}
+                data-ready={canSubmit}
                 className={`rounded-full px-6 py-4 text-base font-bold uppercase tracking-wider transition ${
                   canSubmit
                     ? "bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950 shadow-[0_0_40px_oklch(0.85_0.18_85/0.35)] hover:brightness-110"
@@ -282,7 +256,7 @@ function JoinPage() {
                 {submitting ? "Joining…" : "Join game"}
               </button>
             </form>
-            <div className="mt-6 text-center text-xs text-amber-100/60">
+            <div className="ticket-end">
               <button
                 type="button"
                 onClick={() => navigate({ to: "/audience", search: { code: code || undefined } })}

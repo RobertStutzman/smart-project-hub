@@ -1,3 +1,5 @@
+import { Pages, batch } from "@/components/admin/Pages";
+import { answers, checks, review, type Check } from "@/lib/question-review";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -33,6 +35,8 @@ import { CapacityWidget } from "@/components/admin/CapacityWidget";
 type CategoryOption = { name: string; count: number };
 
 export const Route = createFileRoute("/_authenticated/admin")({
+  validateSearch: (s: Record<string, unknown>): { edit?: string } =>
+    typeof s.edit === "string" ? { edit: s.edit } : {},
   head: () => ({
     meta: [
       { title: "Admin — Beat the Drop Trivia" },
@@ -87,6 +91,11 @@ function AdminPage() {
 
   const [authState, setAuthState] = useState<"checking" | "ok" | "denied">("checking");
   const [items, setItems] = useState<Question[]>([]);
+  const { edit } = Route.useSearch();
+  const [page, go] = useState(0);
+  const [check, flag] = useState<Check | null>(null);
+  const [difficulty, chooseDifficulty] = useState("all");
+  const audit = useMemo(() => review(items), [items]);
   const [filter, setFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [editing, setEditing] = useState<DraftQuestion | null>(null);
@@ -137,6 +146,12 @@ function AdminPage() {
   async function reload() {
     const { questions } = await listFn();
     setItems(questions as Question[]);
+    if (edit) {
+      const chosen = questions.find((q) => q.id === edit);
+      if (chosen) setEditing(chosen as Question);
+      else toast.error("That question is no longer in the library.");
+      void navigate({ to: "/admin", search: {}, replace: true });
+    }
     await reloadCategories();
   }
 
@@ -193,13 +208,23 @@ function AdminPage() {
     navigate({ to: "/" });
   }
 
+  useEffect(() => go(0), [filter, categoryFilter, check, difficulty]);
   const filtered = useMemo(() => {
     return items.filter((q) => {
       if (categoryFilter !== "all" && q.category !== categoryFilter) return false;
-      if (filter && !q.question_text.toLowerCase().includes(filter.toLowerCase())) return false;
+      if (check && !audit.flags.get(q.id)?.includes(check)) return false;
+      if (difficulty !== "all" && q.difficulty !== difficulty) return false;
+      if (
+        filter &&
+        ![q.question_text, q.category, q.subcategory, ...answers(q)]
+          .join(" ")
+          .toLowerCase()
+          .includes(filter.trim().toLowerCase())
+      )
+        return false;
       return true;
     });
-  }, [items, filter, categoryFilter]);
+  }, [items, filter, categoryFilter, check, difficulty, audit]);
 
   if (authState === "checking") {
     return (
@@ -354,7 +379,7 @@ function AdminPage() {
                 ))}
               </select>
               <input
-                placeholder="Search…"
+                placeholder="Question or any answer…"
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 className="rounded-full border border-border bg-background/60 px-4 py-2 text-sm"
@@ -368,6 +393,47 @@ function AdminPage() {
             </div>
           </div>
 
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(checks) as Check[]).map((k) => (
+              <button
+                key={k}
+                aria-pressed={k === check}
+                className="rounded-xl border border-border px-3 py-3 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                onClick={() => flag(k === check ? null : k)}
+              >
+                {checks[k]} · {audit.counts[k]}
+              </button>
+            ))}
+            <select
+              aria-label="Difficulty"
+              value={difficulty}
+              onChange={(e) => chooseDifficulty(e.target.value)}
+              className="rounded-xl border bg-card px-3"
+            >
+              {["all", "easy", "medium", "hard", "impossible"].map((d) => (
+                <option key={d} value={d}>
+                  {d === "all" ? "All difficulties" : d}
+                </option>
+              ))}
+            </select>
+            <button
+              onClick={() => {
+                flag(null);
+                chooseDifficulty("all");
+                setCategoryFilter("all");
+                setFilter("");
+                go(0);
+              }}
+              className="px-3"
+            >
+              Reset filters
+            </button>
+          </div>
+          <p className="mt-3 text-xs text-muted-foreground">
+            Counts cover the full library. Similar wording can be intentional. Review both versions
+            before editing.
+          </p>
+          <Pages count={filtered.length} page={page} go={go} />
           <div className="overflow-x-auto rounded-2xl border border-border">
             <table className="w-full text-sm">
               <thead className="bg-background/40 text-left text-xs uppercase tracking-wider text-muted-foreground">
@@ -381,10 +447,25 @@ function AdminPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((q) => (
+                {batch(filtered, page).map((q) => (
                   <tr key={q.id} className="border-t border-border/60">
                     <td className="px-3 py-2 align-top">{q.category}</td>
-                    <td className="px-3 py-2 align-top">{q.question_text}</td>
+                    <td className="px-3 py-2 align-top">
+                      {q.question_text}
+                      <details className="mt-2 text-xs text-muted-foreground">
+                        <summary className="cursor-pointer py-2">
+                          Check choices {audit.flags.get(q.id)?.map((f) => " · " + checks[f])}
+                        </summary>
+                        <ol>
+                          {answers(q).map((a, j) => (
+                            <li key={j} className="py-1">
+                              {!j ? "✓ " : "• "}
+                              {a}
+                            </li>
+                          ))}
+                        </ol>
+                      </details>
+                    </td>
                     <td className="px-3 py-2 align-top font-medium">{q.correct_answer}</td>
                     <td className="px-3 py-2 align-top">
                       <DifficultyBadge value={q.difficulty} />

@@ -1,8 +1,9 @@
+import { RoundEntry } from "../show/Director";
 import { useEffect, useRef, useState } from "react";
 import { emitDebug } from "@/lib/debug-bus";
-import { play } from "@/lib/sound-engine";
-import { COUNTDOWN_DIGITS, playCountdownVoice } from "@/lib/countdown-voice";
+
 import { silenceFor } from "@/lib/elf-voice";
+const COUNTDOWN_DIGITS = [3, 2, 1] as const;
 
 const BEAT_MS = 1000;
 const COUNTDOWN_MS = COUNTDOWN_DIGITS.length * BEAT_MS;
@@ -19,7 +20,7 @@ export function IntroStage({ onDone }: { onDone: () => void }) {
     const startedAt = performance.now();
     let timeout: number;
     let previousCount = 0;
-    let stopVoice: (() => void) | undefined;
+
     silenceFor(COUNTDOWN_MS);
 
     function advanceCountdown() {
@@ -37,11 +38,7 @@ export function IntroStage({ onDone }: { onDone: () => void }) {
         if (previousCount === 0) emitDebug({ type: "countdown.show", kind: "intro-321" });
         previousCount = nextCount;
         setCount(nextCount);
-        stopVoice?.();
-        const remaining = (beat + 1) * BEAT_MS - elapsed;
-        stopVoice = playCountdownVoice(nextCount, remaining / 1000);
-        if (!stopVoice) play("tick");
-        emitDebug({ type: "countdown.beat", digit: nextCount, voiced: Boolean(stopVoice) });
+        emitDebug({ type: "countdown.beat", digit: nextCount, voiced: false });
       }
 
       timeout = window.setTimeout(
@@ -53,18 +50,18 @@ export function IntroStage({ onDone }: { onDone: () => void }) {
     timeout = window.setTimeout(advanceCountdown, 0);
     return () => {
       window.clearTimeout(timeout);
-      stopVoice?.();
     };
   }, []);
 
   return (
-    <div className="absolute inset-0 grid place-items-center bg-slate-950 text-amber-300">
+    <div className="absolute inset-0">
+      <RoundEntry round={1} />
       {count > 0 && (
         <div
           role="timer"
           aria-label="Game starts in"
           data-testid={`intro-count-${count}`}
-          className="select-none font-display text-[min(62vw,58svh)] font-black leading-none tabular-nums"
+          className="count-in"
         >
           {count}
         </div>

@@ -1,3 +1,4 @@
+import { freshWording } from "./dedupe";
 import { FINAL_WAGER_LIMIT, getFinalWagerOutcome } from "./final-wager";
 import { hostSessionKey, playerSessionKey } from "./game-access.server";
 import { createServerFn } from "@tanstack/react-start";
@@ -251,7 +252,10 @@ export const nextQuestion = createServerFn({ method: "POST" })
       .limit(60);
     const usedIds = (used ?? []).map((r) => r.question_id);
     const { data: usedQuestions } = usedIds.length
-      ? await supabaseAdmin.from("questions").select("id,category,difficulty").in("id", usedIds)
+      ? await supabaseAdmin
+          .from("questions")
+          .select("id,category,difficulty,question_text")
+          .in("id", usedIds)
       : { data: [] };
     const historyById = new Map(usedQuestions?.map((q) => [q.id, q]));
     const history = usedIds.flatMap((id) => historyById.get(id) ?? []);
@@ -325,6 +329,7 @@ export const nextQuestion = createServerFn({ method: "POST" })
         .eq("id", room.id);
       return { ok: true, questionId: null, wildcard: null, exhausted: true };
     }
+    candidates = freshWording(candidates, usedQuestions ?? []);
     const q = candidates[Math.floor(Math.random() * candidates.length)];
 
     const answers = shuffle([q.correct_answer, q.wrong_1, q.wrong_2, q.wrong_3]);
@@ -759,8 +764,6 @@ export const endQuestion = createServerFn({ method: "POST" })
     const result = {
       p_room_id: room.id,
       p_started_at: room.question_started_at,
-      // Null on roast rounds (no answer key). The database function accepts
-      // null; only the generated argument type is narrower.
       p_correct_index: correctIdx as number,
       p_players: playerWrites,
       p_answered: qAnswered,
@@ -976,10 +979,10 @@ export const startFinalRound = createServerFn({ method: "POST" })
       .order("asked_at", { ascending: false })
       .limit(60);
     const usedIds = (used ?? []).map((r) => r.question_id);
-    const { data: lastQuestion } = usedIds.length
-      ? await supabaseAdmin.from("questions").select("category").eq("id", usedIds[0]).maybeSingle()
+    const { data: pastQuestions } = usedIds.length
+      ? await supabaseAdmin.from("questions").select("id,category,question_text").in("id", usedIds)
       : { data: null };
-    const previous = lastQuestion?.category;
+    const previous = pastQuestions?.find((q) => q.id === usedIds[0])?.category;
     const enabled = room.enabled_categories ?? [];
     const hard = ["impossible", "hard"];
 
@@ -1012,7 +1015,7 @@ export const startFinalRound = createServerFn({ method: "POST" })
         .limit(12);
       if (candidates && candidates.length > 0) {
         // Weight 'impossible' 2x over 'hard' when both are in the pool
-        const weighted = candidates.flatMap((candidate) =>
+        const weighted = freshWording(candidates, pastQuestions ?? []).flatMap((candidate) =>
           candidate.difficulty === "impossible" ? [candidate, candidate] : [candidate],
         );
         q = weighted[Math.floor(Math.random() * weighted.length)];
@@ -1203,7 +1206,11 @@ export const scoreFinalRound = createServerFn({ method: "POST" })
     const finalRows = (players ?? []).map((p) => {
       // Re-clamp wager at scoring time against the current score, in case
       // anything adjusted the score between wager-lock and here.
-      const { wager, gain } = getFinalWagerOutcome(p.score ?? 0, p.final_wager ?? 0, !!p.comeback_bonus);
+      const { wager, gain } = getFinalWagerOutcome(
+        p.score ?? 0,
+        p.final_wager ?? 0,
+        !!p.comeback_bonus,
+      );
       const picked = p.final_answer;
       const answered = picked !== null && picked !== undefined;
       const isCorrect = answered && picked === correctIdx;
@@ -1297,6 +1304,9 @@ export const startSuddenDeath = createServerFn({ method: "POST" })
       .order("asked_at", { ascending: true });
     const RECENT_USED_CAP = 60;
     const usedIds = (used ?? []).map((r) => r.question_id).slice(-RECENT_USED_CAP);
+    const prior = usedIds.length
+      ? (await supabaseAdmin.from("questions").select("question_text").in("id", usedIds)).data
+      : [];
 
     let q: {
       id: string;
@@ -1323,7 +1333,8 @@ export const startSuddenDeath = createServerFn({ method: "POST" })
         .order("last_used_at", { ascending: true, nullsFirst: true })
         .limit(12);
       if (pool && pool.length > 0) {
-        q = pool[Math.floor(Math.random() * pool.length)];
+        const unused = freshWording(pool, prior ?? []);
+        q = unused[Math.floor(Math.random() * unused.length)];
         break;
       }
     }

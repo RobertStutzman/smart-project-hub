@@ -10,12 +10,11 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
 import { resumeAudioContext, retryBlockedMusic } from "@/lib/sound-engine";
 import { resumeAmbienceContext, retryBlockedAmbience } from "@/lib/ambience-engine";
 import { unlockElfVoice } from "@/lib/elf-voice";
 import { ThemeProvider } from "@/components/ThemeProvider";
-import { ThemeParticles } from "@/components/ThemeParticles";
+import { MotionConfig } from "framer-motion";
 import { setCategoryMetaCache } from "@/lib/categories";
 import { listCategoryMeta } from "@/lib/categories.functions";
 import { Toaster } from "sonner";
@@ -53,10 +52,6 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   const isStaleChunk = STALE_CHUNK_RE.test(error?.message ?? "");
   const alreadyReloaded =
     typeof window !== "undefined" && window.sessionStorage.getItem(RELOAD_FLAG) === "1";
-
-  useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
 
   // Auto-recover from stale-chunk errors (browser cached an old index-*.js
   // whose split chunks no longer exist after a deploy). One-shot guard so
@@ -166,38 +161,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
       { name: "apple-mobile-web-app-title", content: "Drop Trivia" },
       { name: "mobile-web-app-capable", content: "yes" },
-      { title: "Lovable App" },
-      {
-        name: "description",
-        content:
-          "A multiplayer trivia game app for hosts and mobile players, featuring AI-driven mechanics and Twitch integration.",
-      },
-      { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Lovable App" },
-      {
-        property: "og:description",
-        content:
-          "A multiplayer trivia game app for hosts and mobile players, featuring AI-driven mechanics and Twitch integration.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
-      { name: "twitter:site", content: "@Lovable" },
-      { name: "twitter:title", content: "Lovable App" },
-      {
-        name: "twitter:description",
-        content:
-          "A multiplayer trivia game app for hosts and mobile players, featuring AI-driven mechanics and Twitch integration.",
-      },
-      {
-        property: "og:image",
-        content:
-          "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/23241cea-4190-4f19-9895-86741a625813/id-preview-cbf6dd3f--a53d90a6-85a1-4b52-914d-2e46615cb4a6.lovable.app-1780078943214.png",
-      },
-      {
-        name: "twitter:image",
-        content:
-          "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/23241cea-4190-4f19-9895-86741a625813/id-preview-cbf6dd3f--a53d90a6-85a1-4b52-914d-2e46615cb4a6.lovable.app-1780078943214.png",
-      },
+      { title: "Beat the Drop • After Hours" },
+      { name: "description", content: "Host a trivia night on your TV. Play from your phone." },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
@@ -242,6 +207,7 @@ function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="en" data-theme="fellowship">
       <head>
+        <script src="/private-config.js" />
         <HeadContent />
         <script dangerouslySetInnerHTML={{ __html: legacyBrowserScript }} />
       </head>
@@ -343,10 +309,11 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <ThemeParticles />
         <div className="relative z-10">
           {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-          <Outlet />
+          <MotionConfig reducedMotion="user">
+            <Outlet />
+          </MotionConfig>
         </div>
         <Toaster position="top-center" richColors />
       </ThemeProvider>

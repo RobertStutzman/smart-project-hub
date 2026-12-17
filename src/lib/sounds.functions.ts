@@ -65,13 +65,6 @@ async function assertAdmin(userId: string) {
   if (!data) throw new Error("Admin access required");
 }
 
-async function signPath(path: string): Promise<string | null> {
-  const { data } = await supabaseAdmin.storage
-    .from("question-media")
-    .createSignedUrl(path, 60 * 60 * 6);
-  return data?.signedUrl ?? null;
-}
-
 // ---------- Folders ----------
 
 export const listFolders = createServerFn({ method: "GET" })
@@ -148,24 +141,25 @@ export const listSoundClips = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     await assertAdmin(context.userId);
-    const { data, error } = await supabaseAdmin
-      .from("sound_clips")
-      .select("*")
-      .order("created_at", { ascending: false });
-    if (error) throw new Error(error.message);
-    const clips = (data ?? []) as SoundClip[];
-    // Bulk-sign all clip URLs in one round-trip (N can be 700+)
-    const paths = clips.map((c) => c.storage_path);
-    let byPath = new Map<string, string | null>();
-    if (paths.length > 0) {
+    const clips: SoundClip[] = [];
+    for (;;) {
+      const { data, error } = await supabaseAdmin
+        .from("sound_clips")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(clips.length, clips.length + 499);
+      if (error) throw new Error(error.message);
+      if (!data?.length) break;
+      clips.push(...(data as SoundClip[]));
+    }
+    const paths = [...new Set(clips.map((c) => c.storage_path))];
+    const byPath = new Map<string, string>();
+    for (let i = 0; i < paths.length; i += 250) {
       const { data: signed } = await supabaseAdmin.storage
         .from("question-media")
-        .createSignedUrls(paths, 60 * 60 * 6);
-      byPath = new Map(
-        (signed ?? [])
-          .filter((s) => s.path && s.signedUrl)
-          .map((s) => [s.path as string, s.signedUrl]),
-      );
+        .createSignedUrls(paths.slice(i, i + 250), 60 * 60 * 6);
+      for (const s of signed ?? []) if (s.path && s.signedUrl) byPath.set(s.path, s.signedUrl);
     }
     const withUrls = clips.map((c) => ({
       ...c,
@@ -312,10 +306,32 @@ export const getActiveSounds = createServerFn({ method: "GET" }).handler(async (
   const { data: assignments } = await supabaseAdmin
     .from("sound_event_assignments")
     .select("event, clip_id, volume, loop");
-  const { data: clips } = await supabaseAdmin
-    .from("sound_clips")
-    .select("id, storage_path, label, category, audience_visible");
-
+  // Query the assigned clips directly, even when thousands of persona files
+  // precede them in PostgREST. Sign the selected objects together.
+  const ids = (assignments ?? []).flatMap((a) => (a.clip_id ? [a.clip_id] : []));
+  const fields = "id, storage_path, label, category, audience_visible";
+  const [assigned, extras] = await Promise.all([
+    ids.length
+      ? supabaseAdmin.from("sound_clips").select(fields).eq("is_active", true).in("id", ids)
+      : Promise.resolve({ data: [] }),
+    supabaseAdmin
+      .from("sound_clips")
+      .select(fields)
+      .eq("is_active", true)
+      .or('audience_visible.eq.true,category.eq.Announcer,category.eq."Drop SFX"'),
+  ]);
+  const clips = Array.from(
+    new Map([...(assigned.data ?? []), ...(extras.data ?? [])].map((c) => [c.id, c])).values(),
+  );
+  const signed = new Map<string, string>();
+  if (clips.length) {
+    const { data: links } = await supabaseAdmin.storage.from("question-media").createSignedUrls(
+      clips.map((c) => c.storage_path),
+      21600,
+    );
+    for (const link of links ?? [])
+      if (link.path && link.signedUrl) signed.set(link.path, link.signedUrl);
+  }
   const clipById = new Map((clips ?? []).map((c) => [c.id as string, c]));
 
   const events: Partial<Record<SoundEvent, ActiveSound>> = {};
@@ -323,7 +339,7 @@ export const getActiveSounds = createServerFn({ method: "GET" }).handler(async (
     if (!a.clip_id) continue;
     const c = clipById.get(a.clip_id);
     if (!c) continue;
-    const url = await signPath(c.storage_path);
+    const url = signed.get(c.storage_path);
     if (!url) continue;
     events[a.event as SoundEvent] = {
       url,
@@ -338,7 +354,7 @@ export const getActiveSounds = createServerFn({ method: "GET" }).handler(async (
   const audience: { id: string; label: string; url: string; category: string }[] = [];
   for (const c of clips ?? []) {
     if (!c.audience_visible) continue;
-    const url = await signPath(c.storage_path);
+    const url = signed.get(c.storage_path);
     if (!url) continue;
     audience.push({
       id: c.id,
@@ -353,7 +369,7 @@ export const getActiveSounds = createServerFn({ method: "GET" }).handler(async (
   for (const c of clips ?? []) {
     if (c.category !== "Announcer") continue;
     if (!/^Welcome\s/i.test(c.label)) continue;
-    const url = await signPath(c.storage_path);
+    const url = signed.get(c.storage_path);
     if (!url) continue;
     welcomes.push({ url, volume: 0.95, label: c.label });
   }
@@ -362,7 +378,7 @@ export const getActiveSounds = createServerFn({ method: "GET" }).handler(async (
   const drops: { url: string; volume: number; label: string }[] = [];
   for (const c of clips ?? []) {
     if (c.category !== "Drop SFX") continue;
-    const url = await signPath(c.storage_path);
+    const url = signed.get(c.storage_path);
     if (!url) continue;
     drops.push({ url, volume: 0.9, label: c.label });
   }

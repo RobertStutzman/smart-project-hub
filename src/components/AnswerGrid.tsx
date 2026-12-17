@@ -21,6 +21,7 @@ export function AnswerStatus({
   return (
     <div
       role="status"
+      data-tone={tone}
       className={`flex min-h-11 shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold ${color}`}
     >
       {tone === "saved" && <Check aria-hidden="true" className="size-4 shrink-0" />}
@@ -76,6 +77,8 @@ export function AnswerGrid({
             type="button"
             disabled={inactive}
             aria-pressed={selected}
+            data-dropped={dropped}
+            data-result={isCorrect ? "correct" : isWrongReveal ? "wrong" : undefined}
             aria-busy={pending || undefined}
             onClick={() => {
               Haptics.tap();
