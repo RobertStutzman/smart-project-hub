@@ -1,1 +1,0 @@
-ALTER TABLE public.players ADD COLUMN IF NOT EXISTS funny_sound_id text;
